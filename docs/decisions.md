@@ -1370,6 +1370,65 @@ Retours de l'utilisateur sur la séance du 26-27/11 (sauvegarde de 1020 choix, r
   aussi par l'écran « Photos seules » ; « Nouvel œil » lancé depuis le Labo seulement (plus en double dans Réglages) ;
   « Séances précédentes » (accueil) ouvre Réglages à la section Séances ; « Revenir au tri » au lieu de « aux paquets ».
 
+### 76. Personnes de premier plan, rafales plus souples, « Relier à une pose », « Arrière-plan » (28/11)
+
+Retours de l'utilisateur (séance des 13-14/11, sauvegarde de 1188 choix) : « le problème réside dans les personnes de
+1er plan… il a considéré des personnes de l'arrière-plan comme personne principale. Sois légèrement plus souple sur
+les poses comprenant des photos très proches en temps. Encore trop de photos seules qui appartiennent à des poses. »
+Rejoué sur les empreintes de la sauvegarde :
+- IMG_0079 → 0080 (2 s, ressemblance 0,79) puis 0081 (3 s, 0,64) : trois paquets, trois photos seules ; 0023 → 0024
+  (3 s, 0,74), 0039 → 0041 (35 s, 0,64), 0091 → 0092 (7 s, 0,60) : coupés. Cause : « seule » ou « groupe » compté
+  avec le détecteur de personnes, qui voit aussi les passants derrière.
+- IMG_0140 → 0141 (2 s, 0,37) : passage de l'objectif 1x au grand-angle 0,5x (focale 24 → 14) : la même scène
+  ressemble beaucoup moins.
+
+Décisions :
+- **Premier plan = visages principaux** (`mainFaces`) : une personne seule ou un groupe se compte par ses visages
+  principaux, plus par le détecteur d'objets (seulement si les visages n'ont pas été cherchés). Remplace le compte
+  « faible » du point 75.
+- **Rafales plus souples** (`config.grouping.byContent`) : sous 3 s, même paquet dès 0,3 de ressemblance
+  (`closeSeconds`, `closeMinSimilar`) ; changement d'objectif (focale × 1,3 au moins) en rafale : dès 0,25
+  (`zoomRatio`, `zoomMinSimilar`). Poses : rafale jusqu'à 10 s (au lieu de 6), même pose dès 0,35 si l'objectif a changé
+  (`config.poses.zoomMinSimilar`), visages qui bougent ignorés dans ce cas. Photo seule rattachée à une pose dès 0,45
+  de ressemblance à moins de 10 s, 0,55 à moins d'une minute, 0,65 jusqu'à 5 min (`config.poses.singleSteps`).
+- **« Relier à une pose »** (proposition de l'utilisateur) : écran « Photos seules », ⤢ puis « Relier à une pose » :
+  toutes les poses de la séance, une photo chacune, les plus proches dans le temps d'abord. La photo rejoint la pose
+  choisie (même dans un autre paquet), la pose complétée s'affiche aussitôt à valider. Le lien est gardé sur l'iPhone
+  (`src/platform/storage/links.ts`, toutes séances) et dans la sauvegarde (`links`, avec ressemblance et écart de
+  temps) : exemples réels pour régler les seuils. Labo : « Poses reliées à la main » (ressemblance et écart médians).
+- **« Arrière-plan »** ajouté aux raisons de « Pourquoi ? » (« des choses en arrière-plan rendent la photo plus ou
+  moins bien, pas toujours des personnes »).
+- **« Dates manquantes »** (Réglages › Diagnostic) : remplacé par « N photo(s) sans date », en orange, avec une phrase :
+  une photo sans date de prise de vue (reçue, enregistrée, retouchée) est mise de côté, jamais supprimée.
+
+### 77. Ce qu'est une pose, selon l'utilisateur (28/11)
+
+Réponses de l'utilisateur à six questions :
+1. « Une pose correspond à un moment précis ; je veux quasi systématiquement garder au moins une photo, même si aucune
+   ne me convient. Si c'est juste un bras qui bouge et qu'il y avait déjà une bonne photo dans la posture précédente,
+   je peux n'en prendre aucune. »
+2. « Une même photo à 1 h d'écart implique une même pose (on reste dans les 24 h). C'est une question de sujet : de
+   quoi, de qui, sous quel angle. »
+3. Groupe puis une seule personne du groupe : « pas la même pose ; si une personne s'enlève ou s'ajoute, c'est une
+   autre pose ».
+4. Selfie puis photo normale au même endroit : pose différente (autre angle, le bras du selfie).
+5. Paysage repris au zoom : même pose (« le zoom change le cadre, pas l'angle ; prendre la photo avec le meilleur cadre »).
+6. Le pire : des photos seules qui auraient dû être comparées. « Je préfère cibler légèrement plus large. »
+
+Décisions (`config.poses`, `src/engine/grouping/poses.ts`, `src/engine/pipeline.ts`) :
+- **Posture qui varie = même pose** : seuils plus larges (photo précédente 0,72 au lieu de 0,8 ; première du groupe
+  0,62 au lieu de 0,7 ; rafale 0,5 au lieu de 0,6) ; deux photos qui se suivent restent comparées jusqu'à 60 s (au lieu
+  de 20). Photo seule rattachée dès 0,45 à 10 s, 0,5 à 1 min, 0,6 à 5 min, 0,8 jusqu'à 24 h.
+- **Mêmes personnes au premier plan** (`poseCompatible`) : un visage principal en plus ou en moins, autre pose ; sauf
+  rafale presque identique (≥ 0,8 : visage simplement manqué) ; une photo sans visage (dos, paysage) ne tranche pas.
+- **Selfie ≠ photo normale** : caméra avant reconnue à l'enregistrement en miroir (orientation 2, 4, 5 ou 7, observée
+  sur toutes les photos selfie des rapports) ; jamais la même pose, et le passage de l'une à l'autre n'est pas pris
+  pour un changement d'objectif.
+- **Même sujet, même angle, plus tard** : deux poses dont une photo se ressemble presque à l'identique (≥ 0,8), à moins
+  de 24 h, mêmes personnes, même caméra, sont réunies, dans un même paquet (`mergeTwins`) ou d'un paquet à l'autre
+  (`crossLinks` : la pose la plus récente rejoint la plus ancienne ; les liens faits à la main l'emportent). Mesuré
+  sur 1127 photos de l'utilisateur : une seule paire concernée à plus de 5 min (coucher de soleil revu 94 min plus tard).
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.

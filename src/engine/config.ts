@@ -23,13 +23,17 @@ export const config = {
       /** Personne seule ↔ groupe : même paquet seulement si la scène est presque identique. */
       sameScene: 0.8,
       /**
-       * « Seule » sûre : une seule personne, même en comptant les détections faibles ou petites (au moins `looseScore`,
-       * `looseArea` de l'image). Dans une foule, le nombre de personnes repérées au premier plan varie d'une photo à
-       * l'autre (28/11 : IMG_2413 à 2418, six photos en 10 s, ressemblance 0,66 à 0,84, coupées en cinq paquets) : une
-       * photo n'est « seule » que si personne d'autre n'y est repéré.
+       * Photos prises à quelques secondes (28/11, « plus souple sur les photos très proches en temps ») : ensemble dès
+       * cette ressemblance, sous `closeSeconds` d'écart.
        */
-      looseScore: 0.35,
-      looseArea: 0.0075,
+      closeSeconds: 3,
+      closeMinSimilar: 0.3,
+      /**
+       * Changement d'objectif en rafale (grand-angle 0,5x → 1x → zoom : focale équivalente multipliée par au moins
+       * `zoomRatio`) : la même scène vue autrement ressemble moins (28/11, IMG_0140 → 0141 : 0,37 en 2 s).
+       */
+      zoomRatio: 1.3,
+      zoomMinSimilar: 0.25,
       /** Taille minimale (part de l'image) d'une personne comptée pour « seule » ou « groupe » : pas les passants. */
       personMinArea: 0.03,
       /** Au-delà, deux photos ne sont jamais réunies, même ressemblantes (même paysage revu 1 h plus tard : réunis). */
@@ -284,20 +288,31 @@ export const config = {
     dullBelow: 0.85,
   },
   poses: {
-    /** Avec l'empreinte fine (modèle) : même pose si la ressemblance (cosinus, 1 = identiques) avec la photo
-     *  précédente est au moins de `similarPrevious`, et avec la première du groupe de `similarFirst`. */
-    similarPrevious: 0.8,
-    similarFirst: 0.7,
+    /**
+     * Ce qu'est une pose pour l'utilisateur (28/11, point 77) : un sujet (qui, ou quoi) vu sous un angle, à un moment.
+     * Un bras qui bouge reste la même pose ; une personne en plus ou en moins, ou un selfie au lieu d'une photo
+     * normale, en fait une autre ; le zoom ne change que le cadre. Et plutôt des poses un peu larges que des photos
+     * seules, qu'on ne peut comparer à rien.
+     * Avec l'empreinte fine (modèle) : même pose si la ressemblance (cosinus, 1 = identiques) avec la photo
+     * précédente est au moins de `similarPrevious`, et avec la première du groupe de `similarFirst`.
+     */
+    similarPrevious: 0.72,
+    similarFirst: 0.62,
     /** Prises en rafale (moins de `burstSeconds` d'écart) : même pose, sauf si la ressemblance tombe sous
      *  `burstMinSimilar` (scène vraiment différente). Le nombre de visages trouvés ne compte plus : de loin ou dans
      *  l'eau, un visage est souvent manqué (paquet de la baignade du 18/11 : 4 poses pour 5 photos en 5 s). */
-    burstSeconds: 6,
-    burstMinSimilar: 0.6,
+    burstSeconds: 10,
+    burstMinSimilar: 0.5,
+    /** Même pose malgré un visage en plus ou en moins : rafale très ressemblante (un visage simplement manqué). */
+    missedFaceSimilar: 0.8,
+    /** Rafale avec changement d'objectif (`grouping.byContent.zoomRatio`) : même pose dès cette ressemblance. */
+    zoomMinSimilar: 0.35,
     /** Sans empreinte fine : empreinte de 8 x 8 pixels (0 = identiques, 1 = opposées). */
     fromPrevious: 0.1,
     fromFirst: 0.14,
-    /** Au-delà de cet écart de temps (secondes) entre deux photos, nouveau groupe. */
-    gapSeconds: 20,
+    /** Au-delà de cet écart de temps (secondes) entre deux photos qui se suivent, nouveau groupe (la seconde passe
+     *  peut encore les réunir). */
+    gapSeconds: 60,
     /** Un visage qui se déplace de plus de cette part de l'image change la pose, sauf en rafale quand les photos se
      *  ressemblent au moins à `similarPrevious` (cadrage qui bouge, même pose : paquet 1 du 19/11). */
     faceMove: 0.15,
@@ -312,8 +327,26 @@ export const config = {
      * laquelle, pas seulement la voisine), si la ressemblance avec une de ses photos atteint `singleSimilar` et que les
      * deux ont été prises à moins de `singleSeconds` d'écart.
      */
-    singleSimilar: 0.65,
-    singleSeconds: 300,
+    singleSimilar: 0.8,
+    /** Même sujet sous le même angle : même pose jusqu'à 24 h d'écart (« une même photo à 1 h d'écart, même pose »). */
+    singleSeconds: 24 * 3600,
+    /**
+     * Plus souple quand la photo seule a été prise juste avant ou après (28/11) : ressemblance demandée selon l'écart
+     * de temps avec la photo de la pose, du plus court au plus long (`singleSimilar` au-delà).
+     */
+    singleSteps: [
+      { seconds: 10, similar: 0.45 },
+      { seconds: 60, similar: 0.5 },
+      { seconds: 300, similar: 0.6 },
+    ],
+    /**
+     * Même pose d'un paquet à l'autre (photo reprise plus tard, au même endroit, sous le même angle) : une photo d'une
+     * pose ressemble à ce point à une photo d'une pose d'un autre paquet, à moins de `crossSeconds` d'écart, mêmes
+     * personnes au premier plan, même caméra. Mesuré sur 1127 photos : une seule paire au-dessus de 0,8 à plus de
+     * 5 min d'écart (coucher de soleil revu 94 min plus tard).
+     */
+    crossSimilar: 0.8,
+    crossSeconds: 24 * 3600,
   },
   selection: {
     /** Dans une pose, la meilleure photo est gardée. Une autre l'est aussi si elle est bonne (à moins de `keepMargin`

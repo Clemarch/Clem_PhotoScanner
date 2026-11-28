@@ -89,6 +89,58 @@ describe('groupes de pose', () => {
     expect(groupPoses(later).map((g) => g.items.map((i) => i.id))).toEqual([['b', 'c'], ['d']]);
   });
 
+  it('photo seule : plus souple juste avant ou après la pose (28/11)', () => {
+    const pose = [item('a', 0, { embedding: [1, 0, 0] }), item('b', 1, { embedding: [0.99, 0.1, 0] })];
+    const close = item('c', 8, { embedding: [0.5, 0, 0.87] });
+    expect(groupPoses([...pose, close]).map((g) => g.items.map((i) => i.id))).toEqual([['a', 'b', 'c']]);
+    const far = item('c', 120, { embedding: [0.5, 0, 0.87] });
+    expect(groupPoses([...pose, far]).map((g) => g.items.map((i) => i.id))).toEqual([['a', 'b'], ['c']]);
+  });
+
+  it('autre objectif en rafale (0,5x → 1x) : même pose (28/11)', () => {
+    const items = [item('a', 0, { embedding: [1, 0, 0], focal35: 24 }), item('b', 2, { embedding: [0.4, 0.92, 0], focal35: 13 })];
+    expect(groupPoses(items)).toHaveLength(1);
+    expect(groupPoses([items[0]!, { ...items[1]!, focal35: 24 }])).toHaveLength(2);
+  });
+
+  it('photo reliée à la main (point 76) : rejoint la pose choisie, même dans un autre paquet', async () => {
+    const { photoKey, encodeBackup, decodeBackup } = await import('../../src/engine');
+    const items = [
+      item('a', 0, { embedding: [1, 0, 0] }),
+      item('b', 1, { embedding: [0.99, 0.1, 0] }),
+      item('c', 40, { embedding: [0, 1, 0] }),
+    ];
+    const plain = analyzeDay(items, 60, {}, new Set(), true);
+    expect(plain.packs.map((p) => p.pack.items.map((i) => i.id))).toEqual([['a', 'b'], ['c']]);
+    const linked = analyzeDay(items, 60, {}, new Set(), true, new Map([[photoKey(items[2]!), photoKey(items[0]!)]]));
+    expect(linked.packs.map((p) => p.poses.map((g) => g.items.map((i) => i.id)))).toEqual([[['a', 'b', 'c']]]);
+    // Le lien voyage dans la sauvegarde, avec ses mesures.
+    const link = { from: 'c|1', to: 'a|1', at: 5, sim: 0.31, seconds: 40 };
+    expect(decodeBackup(JSON.parse(JSON.stringify(encodeBackup([], 1, [], [link])))).links).toEqual([link]);
+    expect(decodeBackup(JSON.parse(JSON.stringify(encodeBackup([], 1)))).links).toEqual([]);
+  });
+
+  it('même sujet, même angle, des heures plus tard ou plus loin dans le paquet : même pose (point 77)', () => {
+    const f = (x: number) => ({ box: { x, y: 0.3, width: 0.1, height: 0.1 }, areaRatio: 0.05 }) as FaceMetrics;
+    const vue = [1, 0, 0];
+    const items = [
+      item('a', 0, { embedding: vue }),
+      item('b', 1, { embedding: [0.99, 0.12, 0] }),
+      item('c', 300, { embedding: [0, 1, 0] }),
+      item('d', 3600, { embedding: [0.97, 0.2, 0] }),
+    ];
+    const day = analyzeDay(items, 60, {}, new Set(), true);
+    const poses = day.packs.flatMap((p) => p.poses.map((g) => g.items.map((i) => i.id).join('')));
+    expect(poses).toContain('abd');
+    // Une personne de plus au premier plan : autre moment, autre pose.
+    const avec = items.map((it) => (it.id === 'd' ? { ...it, faces: [f(0.3), f(0.6)] } : { ...it, faces: [f(0.4)] }));
+    const day2 = analyzeDay(avec, 60, {}, new Set(), true);
+    expect(day2.packs.flatMap((p) => p.poses.map((g) => g.items.map((i) => i.id).join('')))).not.toContain('abd');
+    // Dans un même paquet : deux poses identiques séparées par une autre sont réunies.
+    const g = groupPoses([item('a', 0, { embedding: vue }), item('b', 2, { embedding: [0, 1, 0] }), item('c', 4, { embedding: [0.98, 0.15, 0] })]);
+    expect(g.map((x) => x.items.map((i) => i.id).join(''))).toEqual(['ac', 'b']);
+  });
+
   it('garde ensemble des photos semblables prises à la suite', () => {
     const groups = groupPoses([item('a', 0), item('b', 2, { signature: sig(124, 120, 118) }), item('c', 4)]);
     expect(groups.map((g) => g.items.map((i) => i.id))).toEqual([['a', 'b', 'c']]);
@@ -101,8 +153,20 @@ describe('groupes de pose', () => {
     expect(groups.map((g) => g.label)).toEqual(['A', 'B']);
   });
 
-  it('ouvre un nouveau groupe après une pause', () => {
-    expect(groupPoses([item('a', 0), item('b', 40)])).toHaveLength(2);
+  it('même photo reprise peu après : même pose ; sans empreinte, nouveau groupe après une longue pause (point 77)', () => {
+    expect(groupPoses([item('a', 0), item('b', 40)])).toHaveLength(1);
+    expect(groupPoses([item('a', 0), item('b', 120)])).toHaveLength(2);
+  });
+
+  it('une personne en plus, ou un selfie au lieu d’une photo normale : autre pose (point 77)', () => {
+    const f = (x: number) => ({ box: { x, y: 0.3, width: 0.1, height: 0.1 }, areaRatio: 0.05 }) as FaceMetrics;
+    const e = [1, 0, 0];
+    const deux = item('a', 0, { embedding: e, faces: [f(0.3), f(0.6)] });
+    expect(groupPoses([deux, item('b', 20, { embedding: [0.97, 0.24, 0], faces: [f(0.3), f(0.5), f(0.7)] })])).toHaveLength(2);
+    expect(groupPoses([deux, item('b', 20, { embedding: [0.97, 0.24, 0], faces: [f(0.3), f(0.6)] })])).toHaveLength(1);
+    // Visage manqué en rafale presque identique : même pose.
+    expect(groupPoses([deux, item('b', 2, { embedding: [0.99, 0.1, 0], faces: [f(0.3)] })])).toHaveLength(1);
+    expect(groupPoses([deux, item('b', 2, { embedding: [0.99, 0.1, 0], faces: [f(0.3), f(0.6)], orientation: 5 })])).toHaveLength(2);
   });
 
   it('ouvre un nouveau groupe quand un visage se déplace beaucoup', () => {
