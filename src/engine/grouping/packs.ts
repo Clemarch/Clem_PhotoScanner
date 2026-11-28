@@ -15,9 +15,15 @@ function foreground(item: MediaItem): number | null {
   return item.objects.filter((o) => o.label === 'person' && o.score >= config.poses.personMinScore && o.box.width * o.box.height >= c.personMinArea).length;
 }
 
+/**
+ * Caméra avant (selfie) : l'iPhone enregistre la photo en miroir (orientation 2, 4, 5 ou 7). Selfie et photo normale
+ * ne sont jamais la même pose (utilisateur, 28/11 : « pas le même angle, le bras du selfie »).
+ */
+export const frontCamera = (item: MediaItem): boolean => item.orientation === 2 || item.orientation === 4 || item.orientation === 5 || item.orientation === 7;
+
 /** Changement d'objectif (grand-angle, 1x, zoom) entre deux photos : focales équivalentes trop différentes. */
 export function zoomChanged(a: MediaItem, b: MediaItem): boolean {
-  if (!a.focal35 || !b.focal35) return false;
+  if (!a.focal35 || !b.focal35 || frontCamera(a) !== frontCamera(b)) return false;
   return Math.max(a.focal35, b.focal35) / Math.min(a.focal35, b.focal35) >= config.grouping.byContent.zoomRatio;
 }
 

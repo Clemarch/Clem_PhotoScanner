@@ -55,7 +55,7 @@ propre à ce test.
 - Enchaînement d'une journée : `src/engine/pipeline.ts` (paquets → notes → poses → sélection). Paquets toujours
   selon le contenu (`config.grouping.byContent`) ; le temps seulement sans empreinte. Personne seule ≠ groupe, comptées
   par visages principaux (premier plan, point 76). Photos reliées à la main à une pose : `src/platform/storage/links.ts`,
-  `analyzeDay(…, links)`, dans la sauvegarde (point 76).
+  `analyzeDay(…, links)`, dans la sauvegarde (point 76). Définition d'une pose par l'utilisateur : `config.poses` (point 77).
 - Séances : toutes gardées sur l'iPhone (`src/platform/storage/sessionStore.ts`), terminées une fois tout envoyé à la
   suppression, rouvrables depuis Réglages › Séances (point 40), à sortir des statistiques si déjà triées avant
   (`src/platform/storage/excludedSessions.ts`, point 59). Images gardées en octets, jamais en Blob (iOS ne
@@ -129,4 +129,6 @@ Album « À trier » refait (point 71) puis abandonné ; analyse qui reprend apr
 Photos seules rattachées à la pose qui leur ressemble ; écran « Photos seules » à la fin du tri éclair (point 74).
 Foule en rafale non coupée, raisons sur la photo en grand, « Prochain tri » retiré, onglets gardés en mémoire (point 75).
 Personnes de premier plan, rafales et changement d'objectif plus souples, « Relier à une pose », « Arrière-plan » (point 76).
+Pose = sujet et angle (point 77) : posture qui varie = même pose, personne en plus ou en moins / selfie = autre pose,
+même photo reprise jusqu'à 24 h plus tard = même pose (d'un paquet à l'autre), plutôt large que des photos seules.
 Modèle restant proposé : objets plus fins.

@@ -1401,6 +1401,34 @@ Décisions :
 - **« Dates manquantes »** (Réglages › Diagnostic) : remplacé par « N photo(s) sans date », en orange, avec une phrase :
   une photo sans date de prise de vue (reçue, enregistrée, retouchée) est mise de côté, jamais supprimée.
 
+### 77. Ce qu'est une pose, selon l'utilisateur (28/11)
+
+Réponses de l'utilisateur à six questions :
+1. « Une pose correspond à un moment précis ; je veux quasi systématiquement garder au moins une photo, même si aucune
+   ne me convient. Si c'est juste un bras qui bouge et qu'il y avait déjà une bonne photo dans la posture précédente,
+   je peux n'en prendre aucune. »
+2. « Une même photo à 1 h d'écart implique une même pose (on reste dans les 24 h). C'est une question de sujet : de
+   quoi, de qui, sous quel angle. »
+3. Groupe puis une seule personne du groupe : « pas la même pose ; si une personne s'enlève ou s'ajoute, c'est une
+   autre pose ».
+4. Selfie puis photo normale au même endroit : pose différente (autre angle, le bras du selfie).
+5. Paysage repris au zoom : même pose (« le zoom change le cadre, pas l'angle ; prendre la photo avec le meilleur cadre »).
+6. Le pire : des photos seules qui auraient dû être comparées. « Je préfère cibler légèrement plus large. »
+
+Décisions (`config.poses`, `src/engine/grouping/poses.ts`, `src/engine/pipeline.ts`) :
+- **Posture qui varie = même pose** : seuils plus larges (photo précédente 0,72 au lieu de 0,8 ; première du groupe
+  0,62 au lieu de 0,7 ; rafale 0,5 au lieu de 0,6) ; deux photos qui se suivent restent comparées jusqu'à 60 s (au lieu
+  de 20). Photo seule rattachée dès 0,45 à 10 s, 0,5 à 1 min, 0,6 à 5 min, 0,8 jusqu'à 24 h.
+- **Mêmes personnes au premier plan** (`poseCompatible`) : un visage principal en plus ou en moins, autre pose ; sauf
+  rafale presque identique (≥ 0,8 : visage simplement manqué) ; une photo sans visage (dos, paysage) ne tranche pas.
+- **Selfie ≠ photo normale** : caméra avant reconnue à l'enregistrement en miroir (orientation 2, 4, 5 ou 7, observée
+  sur toutes les photos selfie des rapports) ; jamais la même pose, et le passage de l'une à l'autre n'est pas pris
+  pour un changement d'objectif.
+- **Même sujet, même angle, plus tard** : deux poses dont une photo se ressemble presque à l'identique (≥ 0,8), à moins
+  de 24 h, mêmes personnes, même caméra, sont réunies, dans un même paquet (`mergeTwins`) ou d'un paquet à l'autre
+  (`crossLinks` : la pose la plus récente rejoint la plus ancienne ; les liens faits à la main l'emportent). Mesuré
+  sur 1127 photos de l'utilisateur : une seule paire concernée à plus de 5 min (coucher de soleil revu 94 min plus tard).
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.

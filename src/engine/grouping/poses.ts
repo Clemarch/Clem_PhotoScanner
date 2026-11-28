@@ -4,7 +4,7 @@ import { config } from '../config';
 import { signatureDistance } from '../analysis/color';
 import { embeddingSimilarity } from '../analysis/embedding';
 import { mainFaces } from '../analysis/faces';
-import { zoomChanged } from './packs';
+import { frontCamera, zoomChanged } from './packs';
 import type { MediaItem, PoseGroup } from '../types';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -24,6 +24,18 @@ function layoutChanged(a: MediaItem, b: MediaItem): boolean {
   const fb = faceCenters(b);
   if (fa.length !== fb.length) return false; // un visage manqué ne change pas la pose : on s'en remet à l'empreinte
   return fa.some((p, i) => Math.hypot(p.x - fb[i]!.x, p.y - fb[i]!.y) > config.poses.faceMove);
+}
+
+/**
+ * Deux photos peuvent-elles être la même pose ? (utilisateur, 28/11, point 77) Même caméra (selfie ≠ photo normale), et
+ * mêmes personnes au premier plan : une personne en plus ou en moins, c'est un autre moment. Une photo sans visage
+ * (dos tourné, paysage) ne tranche pas. `missedFace` : un visage simplement manqué (rafale presque identique).
+ */
+export function poseCompatible(a: MediaItem, b: MediaItem, missedFace = false): boolean {
+  if (frontCamera(a) !== frontCamera(b)) return false;
+  const fa = mainFaces(a.faces).length;
+  const fb = mainFaces(b.faces).length;
+  return fa === 0 || fb === 0 || fa === fb || missedFace;
 }
 
 /** Ni visage ni personne : paysage, coucher de soleil, objet. */
@@ -69,10 +81,13 @@ export function groupPoses(items: readonly MediaItem[], forced: ReadonlyMap<stri
     const steadyBurst = dated && gapMs <= cfg.burstSeconds * 1000 && simPrevious !== null && simPrevious >= cfg.similarPrevious;
     // Changement d'objectif : les visages bougent dans l'image sans que la pose change.
     const reframed = previous !== undefined && zoomChanged(previous, item);
-    if (current && previous && ((sameTime && similar) || sameView) && (steadyBurst || reframed || !layoutChanged(previous, item))) current.push(item);
+    const missedFace = dated && gapMs <= cfg.burstSeconds * 1000 && simPrevious !== null && simPrevious >= cfg.missedFaceSimilar;
+    const compatible = previous !== undefined && poseCompatible(previous, item, missedFace);
+    if (current && previous && compatible && ((sameTime && similar) || sameView) && (steadyBurst || reframed || !layoutChanged(previous, item))) current.push(item);
     else groups.push([item]);
   }
   attachSingles(groups);
+  mergeTwins(groups);
   for (const [from, to] of forced) {
     const a = groups.findIndex((g) => g.some((it) => it.id === from));
     const b = groups.findIndex((g) => g.some((it) => it.id === to));
@@ -113,7 +128,7 @@ function attachSingles(groups: MediaItem[][]): void {
         for (const other of groups[j]!) {
           const sim = embeddingSimilarity(single.embedding, other.embedding);
           const bar = needed(single, other);
-          if (sim === null || bar === null || sim < bar) continue;
+          if (sim === null || bar === null || sim < bar || !poseCompatible(single, other)) continue;
           // La plus convaincante : la ressemblance au-dessus de ce qui était demandé.
           if (!best || sim - bar > best.sim) best = { j, sim: sim - bar };
         }
@@ -128,4 +143,28 @@ function attachSingles(groups: MediaItem[][]): void {
       break;
     }
   }
+}
+
+/**
+ * Même sujet sous le même angle, repris plus loin dans le paquet (point 77) : deux poses dont une photo de chacune se
+ * ressemble presque à l'identique (`crossSimilar`), mêmes personnes, même caméra, sont réunies.
+ */
+function mergeTwins(groups: MediaItem[][]): void {
+  const cfg = config.poses;
+  const twins = (a: MediaItem[], b: MediaItem[]) =>
+    a.some((x) =>
+      b.some((y) => {
+        const sim = embeddingSimilarity(x.embedding, y.embedding);
+        const close = x.capturedAt === null || y.capturedAt === null || Math.abs(x.capturedAt - y.capturedAt) <= cfg.crossSeconds * 1000;
+        return sim !== null && sim >= cfg.crossSimilar && close && poseCompatible(x, y);
+      }),
+    );
+  for (let i = 0; i < groups.length; i++)
+    for (let j = i + 1; j < groups.length; j++) {
+      if (!twins(groups[i]!, groups[j]!)) continue;
+      groups[i]!.push(...groups[j]!);
+      groups[i]!.sort((a, b) => (a.capturedAt ?? 0) - (b.capturedAt ?? 0));
+      groups.splice(j, 1);
+      j = i;
+    }
 }
