@@ -139,3 +139,6 @@ actuelle reste la référence jusqu'à la bascule, proposée à l'utilisateur se
 Étape 0 réussie sur l'iPhone. Étape 1 faite (point 79) : Kumo en coulisse, tableau `src/engine/learning/kumoTable.ts`
 (159 colonnes figées dans les fichiers ONNX), moteur partagé `src/platform/vision/kumoModel.ts`, fil `kumo.worker.ts`,
 fichiers `public/models/onnx/kumo/` ; une ligne au rapport, rien d'autre de visible.
+Étape 2 faite (point 80) : Kumo candidat du Labo, séance par séance (`kumoLabJobs`, fil `kumoLab.worker.ts`, résultats
+gardés par empreinte, `src/ui/kumoLab.ts`) ; calcul en arrière-plan ; une séance est recalculée quand ses poses validées changent, toutes quand une séance
+d'exemples s'ajoute (~40 s par séance et par mode).

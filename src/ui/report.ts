@@ -164,7 +164,7 @@ export function buildReport(
     agreementLine(evaluateDay(day, records)),
     eclairLine(validations, session.id, excluded),
     shadowLine(shadow),
-    kumoLine(readKumoOutcome(), session.id),
+    kumoLine(readKumoOutcome(session.id), session.id),
     ...(() => {
       const test = readEngineTest();
       return test ? describeEngineTest(test).map((l) => `Essai des nouveaux moteurs : ${l}`) : [];

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { kumoLabView } from '../kumoLab';
+import { readKumoLab } from '../../platform/vision/kumoRunner';
 import { accuracy, FEATURE_NAMES, WHY_LABELS, WHY_REASONS, type ChoiceRecord, type LabResult, type LearnedWeights, type PoseLink, type PoseValidation } from '../../engine';
 import type { SessionSummary } from '../../platform/storage/sessionStore';
 import { runLabInBackground } from '../../platform/worker/lab';
@@ -22,6 +24,8 @@ interface Props {
   links: PoseLink[];
   eyeProgress: EyeProgress | null;
   onLaunchEye: () => Promise<number>;
+  /** Kumo dans le Labo (étape 2, point 80) : progression du calcul en arrière-plan. */
+  kumoLab: { done: number; total: number; running: boolean; error: string | null; version: number };
   onClose: () => void;
 }
 
@@ -36,7 +40,7 @@ const pctText = (right: number, total: number): string => (total ? `${pct(right,
  * tes prédictions et tes sélections sont de plus en plus performantes »). Tout est mesuré honnêtement : une séance n'est
  * jamais jugée par ce qui a été appris sur elle.
  */
-export function Labo({ validations, records, excluded, learned, seances, tasteEffect, links, eyeProgress, onLaunchEye, onClose }: Props) {
+export function Labo({ validations, records, excluded, learned, seances, tasteEffect, links, eyeProgress, onLaunchEye, kumoLab, onClose }: Props) {
   const scrolled = useScrolled();
   const key = `${validations.length}|${validations.filter((v) => v.tie).length}|${records.length}|${records.filter((r) => r.clip).length}|${records.filter((r) => r.fclip?.length).length}|${[...excluded].sort().join(',')}`;
   const [result, setResult] = useState<LabResult | null>(cache?.key === key ? cache.result : null);
@@ -78,8 +82,14 @@ export function Labo({ validations, records, excluded, learned, seances, tasteEf
     .sort((a, b) => Math.abs(learned[b]!) - Math.abs(learned[a]!))
     .slice(0, 6);
 
-  const formula = result?.candidates.find((c) => c.id === 'formule') ?? null;
-  const others = result?.candidates.filter((c) => c.id !== 'formule') ?? [];
+  // Kumo : ajouté aux candidats une fois toutes ses séances calculées (résultats gardés sur l'iPhone).
+  const kumo = useMemo(
+    () => (result ? kumoLabView(result, validations, records, excluded, readKumoLab()) : null),
+    [result, kumoLab.version, validations, records, excluded],
+  );
+  const candidates = result ? (kumo?.candidate ? [...result.candidates, kumo.candidate] : result.candidates) : [];
+  const formula = candidates.find((c) => c.id === 'formule') ?? null;
+  const others = candidates.filter((c) => c.id !== 'formule');
   const rate = (s: { right: number; total: number }) => (s.total ? s.right / s.total : 0);
   const best = [...others].sort((a, b) => rate(b.honest) - rate(a.honest))[0] ?? null;
   const shown = others.find((c) => c.id === chosen) ?? best;
@@ -177,7 +187,7 @@ export function Labo({ validations, records, excluded, learned, seances, tasteEf
               moins 3 points sur 300 paires.
             </p>
             <ul className="labo-candidats">
-              {result.candidates.map((c) => {
+              {candidates.map((c) => {
                 // Au dixième de point : « +3 pt » arrondi ne doit pas contredire la règle des 3 points (27/11).
                 const gain = formula.honest.total ? Math.round((rate(c.honest) - rate(formula.honest)) * 1000) / 10 : 0;
                 return (
@@ -196,10 +206,21 @@ export function Labo({ validations, records, excluded, learned, seances, tasteEf
                 );
               })}
             </ul>
+            {kumo && !kumo.candidate && kumo.total > 0 && (
+              <p className="note">
+                Kumo : {kumoLab.running ? `calcul en arrière-plan, ${kumo.done} sur ${kumo.total} étapes (environ 40 s chacune, app ouverte)` : kumoLab.error ? `calcul interrompu (${kumoLab.error}) ; il reprendra de lui-même` : `${kumo.done} sur ${kumo.total} étapes calculées ; la suite viendra quand l’app sera au calme`}.
+              </p>
+            )}
+            {kumo?.candidate && kumo.fallbacks > 0 && (
+              <p className="note">Kumo : {plural(kumo.fallbacks, 'séance')} sans assez d’exemples, jugée(s) par la formule à sa place.</p>
+            )}
+            {kumo?.wins && <p className="note">Kumo bat nettement la formule. Rien ne change sans votre accord : je vous proposerai la bascule (étape 4).</p>}
             <p className="note">
               {result.winner
                 ? `« ${result.candidates.find((c) => c.id === result.winner)!.label} » bat nettement la formule : je vous proposerai de lui confier les décisions.`
-                : 'Aucun candidat ne bat encore nettement la formule : elle reste aux commandes. Chaque séance validée leur donne de quoi apprendre.'}
+                : kumo?.wins
+                  ? ''
+                  : 'Aucun candidat ne bat encore nettement la formule : elle reste aux commandes. Chaque séance validée leur donne de quoi apprendre.'}
             </p>
           </section>
         </>

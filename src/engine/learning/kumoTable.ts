@@ -322,3 +322,57 @@ export function pairAccuracy(poses: readonly KumoContextPose[], score: ReadonlyM
         }
   return { ok, pairs };
 }
+
+/** Paires (gardée, supprimée) bien rangées, égalité comptée fausse : même règle que le Labo (`lab.ts`). */
+export function strictPairs(poses: readonly KumoContextPose[], score: ReadonlyMap<string, number>): { right: number; total: number } {
+  let right = 0;
+  let total = 0;
+  for (const p of poses)
+    for (const a of p.keys)
+      if (p.kept.has(a))
+        for (const b of p.keys) {
+          if (p.kept.has(b)) continue;
+          const sa = score.get(a);
+          const sb = score.get(b);
+          if (sa === undefined || sb === undefined) continue;
+          total++;
+          if (sa > sb) right++;
+        }
+  return { right, total };
+}
+
+/** Un calcul du Labo pour Kumo (étape 2, point 80) : une séance testée, avec les exemples permis. */
+export interface KumoLabJob {
+  sessionId: string;
+  /** « honest » : appris sur toutes les autres séances ; « curve » : seulement sur celles d'avant (ordre du temps). */
+  mode: 'honest' | 'curve';
+  test: KumoContextPose[];
+  context: KumoContextPose[];
+  /** Change dès que les exemples ou la séance testée changent : sinon, le résultat gardé est réutilisé. */
+  fingerprint: string;
+}
+
+/**
+ * Les calculs du Labo pour Kumo, dans l'ordre du temps. Exemples : poses validées des autres séances (ou des séances
+ * d'avant), sans celles qui partagent une photo avec la séance testée (même règle que le Labo et que Kumo en coulisse).
+ */
+export function kumoLabJobs(validations: readonly PoseValidation[], byKey: ReadonlyMap<string, KumoPhoto>, excluded: ReadonlySet<string> = new Set()): KumoLabJob[] {
+  const poses = kumoContextPoses(validations, byKey, excluded);
+  const hasPair = (p: KumoContextPose) => p.keys.some((k) => p.kept.has(k)) && p.keys.some((k) => !p.kept.has(k));
+  const sessions = [...new Set(poses.filter(hasPair).map((p) => p.sessionId))].sort();
+  const jobs: KumoLabJob[] = [];
+  sessions.forEach((s, i) => {
+    const test = poses.filter((p) => p.sessionId === s);
+    const keys = new Set(test.flatMap((p) => p.keys));
+    const usable = (p: KumoContextPose) => !p.keys.some((k) => keys.has(k));
+    const before = new Set(sessions.slice(0, i));
+    for (const mode of ['honest', 'curve'] as const) {
+      const context = poses.filter((p) => p.sessionId !== s && (mode === 'honest' || before.has(p.sessionId)) && usable(p));
+      // Empreinte : la séance testée (ses poses) et le nombre de séances d'exemples. Des poses ajoutées à une autre
+      // séance déjà présente ne relancent pas tout (calcul de ~40 s par séance) ; une nouvelle séance, si.
+      const sessionsIn = new Set(context.map((p) => p.sessionId)).size;
+      jobs.push({ sessionId: s, mode, test, context, fingerprint: `${mode}|${s}|${test.length}:${test.reduce((n, p) => n + p.keys.length, 0)}|${sessionsIn}` });
+    }
+  });
+  return jobs;
+}

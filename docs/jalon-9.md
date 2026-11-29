@@ -1,7 +1,7 @@
 # Jalon 9 : un juge qui apprend, un œil plus puissant
 
 Statut : étape 0 faite et réussie sur l'iPhone le 29/11 (point 78 : Kumo calcul juste en 34 s, 255 Mo ; C-RADIO
-calcul juste, 2,3 s par image, 530 Mo). Étape 1 livrée le 29/11 avec l'accord de l'utilisateur (point 79).
+calcul juste, 2,3 s par image, 530 Mo). Étape 1 livrée le 29/11 avec l'accord de l'utilisateur (points 79, 79 bis) ; étape 2 le 29/11 (point 80).
 
 ## 1. Pourquoi
 
@@ -69,7 +69,7 @@ aux deux inconnues (vitesse réelle, mémoire de Safari) avant tout le reste.
   validées, plafonné aux 2000 plus récentes ; sessions libérées après usage ; lancé après le nouvel œil.
 - Rapport : temps, mémoire, nombre de lignes. Rien de visible ailleurs.
 
-**Étape 2 — Kumo dans le Labo.** Candidat « Kumo » (mesure honnête par séance, courbe), calculé en arrière-plan et mis
+**Étape 2 — Kumo dans le Labo, faite (point 80).** Candidat « Kumo » (mesure honnête par séance, courbe), calculé en arrière-plan et mis
 en cache séance par séance (seules les séances nouvelles sont recalculées : ~30 à 60 s chacune).
 
 **Étape 3 — C-RADIO en coulisse.** Fil séparé après le nouvel œil, sur les aperçus à 256 points ; empreinte SigLIP 2
