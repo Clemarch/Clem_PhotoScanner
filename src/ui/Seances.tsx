@@ -8,6 +8,7 @@ interface Props {
   currentId: string | null;
   onReopen: (sessionId: string) => void;
   onDelete: (sessionId: string) => void;
+  onCloseSession: (sessionId: string) => void;
   /** Séances hors statistiques (photos déjà triées avant, par exemple). */
   excluded: ReadonlySet<string>;
   onToggleCounted: (sessionId: string, count: boolean) => void;
@@ -21,7 +22,7 @@ const range = (s: SessionSummary): string => {
 };
 
 /** Toutes les séances gardées sur l'iPhone, à rouvrir (utilisateur, 20/11). */
-export function Seances({ seances, currentId, onReopen, onDelete, excluded, onToggleCounted }: Props) {
+export function Seances({ seances, currentId, onReopen, onDelete, onCloseSession, excluded, onToggleCounted }: Props) {
   if (seances.length === 0)
     return (
       <section className="groupe">
@@ -51,6 +52,16 @@ export function Seances({ seances, currentId, onReopen, onDelete, excluded, onTo
                   Compter dans la justesse
                 </label>
               </div>
+              {(current || !s.closedAt) && (
+                <button
+                  className="capsule petite"
+                  onClick={() => {
+                    if (window.confirm('Refermer cette séance ? Rien n’est envoyé à la suppression ; vous pourrez la rouvrir quand vous voudrez.')) onCloseSession(s.sessionId);
+                  }}
+                >
+                  Refermer
+                </button>
+              )}
               {!current && (
                 <>
                   <button className="capsule petite" onClick={() => onReopen(s.sessionId)}>

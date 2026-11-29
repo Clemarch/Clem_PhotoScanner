@@ -1512,6 +1512,18 @@ Accord de l'utilisateur (29/11, « Oui tu peux lancer l'étape 2 »).
 - Mesuré dans Chromium sur la sauvegarde de l'utilisateur (11 séances, 716 paires) : Kumo 484/716 (67,6 %) en honnête,
   470/716 (65,6 %) sur la courbe ; 10 min pour tout calculer la première fois (~35 s par séance et par mode).
 
+### 80 bis. Kumo lisible dans le Labo, séances refermables (29/11)
+
+Retour de l'utilisateur (29/11, captures du Labo) : progression de Kumo « difficilement visible », Kumo « pas vraiment
+lisible », besoin de refermer des séances anciennes rouvertes.
+- **Carte « Kumo, le nouveau juge »** en haut du Labo : pendant le calcul, pourcentage en grand, barre jaune, étapes
+  et minutes restantes (ou « en attente » et pourquoi) ; une fois calculé, Kumo face à la formule (deux pourcentages et
+  l'écart en points), le verdict en une phrase et « Voir sa courbe séance par séance ».
+- **Ordre** : Kumo de la séance ouverte (1 min) passe avant le calcul du Labo (plusieurs minutes) ; il se relance de
+  lui-même quand le Labo a fini (avant, il pouvait attendre jusqu'à un autre événement : rapport « pas encore calculé »).
+- **Réglages › Séances › « Refermer »** sur la séance ouverte et sur les séances restées « en cours » : rien n'est
+  envoyé à la suppression, la séance redevient « terminée » et peut être rouverte.
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.

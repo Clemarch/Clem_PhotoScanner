@@ -571,3 +571,17 @@ table.progres tr.hors td { color: var(--doux-2); }
 /* Essai des nouveaux moteurs (point 78) */
 .liste-essai { margin: 8px 0; padding-left: 18px; }
 .liste-essai li { margin: 4px 0; }
+
+/* Kumo dans le Labo (point 80 bis) : carte bien visible, progression en couleur */
+.kumo-carte { border: 1px solid rgba(255, 214, 10, 0.45); }
+.kumo-titre { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.kumo-titre strong { font-size: 17px; }
+.pastille-essai { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #ffd60a; color: #000; font-weight: 600; }
+.kumo-progres-ligne { display: flex; align-items: baseline; gap: 10px; margin: 10px 0 6px; }
+.kumo-progres-ligne strong { font-size: 28px; color: #ffd60a; white-space: nowrap; flex-shrink: 0; }
+.kumo-progres-ligne span { color: var(--doux); font-size: 13px; }
+.barre-kumo { height: 10px; }
+.barre-kumo > div { background: #ffd60a; transition: width 0.6s ease; }
+.kumo-duel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 6px; text-align: center; }
+.kumo-duel strong { display: block; font-size: 26px; }
+.kumo-duel span { color: var(--doux); font-size: 12px; }

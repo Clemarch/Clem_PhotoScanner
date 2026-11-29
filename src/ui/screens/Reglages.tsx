@@ -43,6 +43,8 @@ interface Props {
   currentId: string | null;
   onReopen: (sessionId: string) => void;
   onDeleteSession: (sessionId: string) => void;
+  /** Referme une séance rouverte (sans rien envoyer à la suppression). */
+  onCloseSession: (sessionId: string) => void;
   /** Ouvert par-dessus l'accueil : bouton de fermeture. */
   onClose?: () => void;
   /** Ouvre le labo d'apprentissage. */
@@ -54,7 +56,7 @@ interface Props {
 }
 
 /** Réglages : sauvegarde des goûts, séances, raccourci, rapports, diagnostic et effacement (caché). */
-export function Reglages({ session, day, records, learned, reports, onRestore, onForget, validations, excluded, onToggleCounted, shadow, models, onRetryModels, heavyBusy, seances, currentId, onReopen, onDeleteSession, onClose, onLabo, unseen, onFindUnseen, onReviewUnseen }: Props) {
+export function Reglages({ session, day, records, learned, reports, onRestore, onForget, validations, excluded, onToggleCounted, shadow, models, onRetryModels, heavyBusy, seances, currentId, onReopen, onDeleteSession, onCloseSession, onClose, onLabo, unseen, onFindUnseen, onReviewUnseen }: Props) {
   const scrolled = useScrolled();
   return (
     <main className={`page${onClose ? ' par-dessus' : ''}`}>
@@ -79,7 +81,7 @@ export function Reglages({ session, day, records, learned, reports, onRestore, o
 
       <h2 className="titre-groupe" id="reglages-seances">Séances</h2>
       <JamaisVues unseen={unseen} seances={seances} onFind={onFindUnseen} onReview={onReviewUnseen} />
-      <Seances seances={seances} currentId={currentId} onReopen={onReopen} onDelete={onDeleteSession} excluded={excluded} onToggleCounted={onToggleCounted} />
+      <Seances seances={seances} currentId={currentId} onReopen={onReopen} onDelete={onDeleteSession} onCloseSession={onCloseSession} excluded={excluded} onToggleCounted={onToggleCounted} />
 
       <h2 className="titre-groupe">Raccourci de suppression</h2>
       <section className="groupe">
