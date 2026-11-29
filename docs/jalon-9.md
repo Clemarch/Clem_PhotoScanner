@@ -72,7 +72,8 @@ aux deux inconnues (vitesse réelle, mémoire de Safari) avant tout le reste.
 **Étape 2 — Kumo dans le Labo, faite (point 80).** Candidat « Kumo » (mesure honnête par séance, courbe), calculé en arrière-plan et mis
 en cache séance par séance (seules les séances nouvelles sont recalculées : ~30 à 60 s chacune).
 
-**Étape 3 — C-RADIO en coulisse.** Fil séparé après le nouvel œil, sur les aperçus à 256 points ; empreinte SigLIP 2
+**Étape 3 — C-RADIO en coulisse, première partie faite (point 81) : il regarde les photos de vos choix, comparé à
+l'œil actuel dans le Labo ; restent les colonnes C-RADIO dans Kumo et le vocabulaire recalculé.** Fil séparé après le nouvel œil, sur les aperçus à 256 points ; empreinte SigLIP 2
 (1152) et résumé gardés en 8 bits dans les choix (nouvelle colonne de la sauvegarde, retirée de la copie de secours
 légère comme `fclip`) ; vocabulaire recalculé de mon côté avec le grand SigLIP 2 (`tools/vocab`) ; rattrapage des
 séances gardées sur l'iPhone ; candidat « Kumo + C-RADIO » dans le Labo (nouvel export de Kumo pour les nouvelles

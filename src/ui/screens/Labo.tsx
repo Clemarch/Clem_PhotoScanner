@@ -26,6 +26,8 @@ interface Props {
   onLaunchEye: () => Promise<number>;
   /** Kumo dans le Labo (étape 2, point 80) : progression du calcul en arrière-plan. */
   kumoLab: { done: number; total: number; running: boolean; error: string | null; version: number };
+  /** C-RADIO en coulisse (étape 3, point 81) : progression du rattrapage. */
+  radio: { done: number; total: number; running: boolean; error: string | null; msPerPhoto: number | null };
   onClose: () => void;
 }
 
@@ -40,9 +42,10 @@ const pctText = (right: number, total: number): string => (total ? `${pct(right,
  * tes prédictions et tes sélections sont de plus en plus performantes »). Tout est mesuré honnêtement : une séance n'est
  * jamais jugée par ce qui a été appris sur elle.
  */
-export function Labo({ validations, records, excluded, learned, seances, tasteEffect, links, eyeProgress, onLaunchEye, kumoLab, onClose }: Props) {
+export function Labo({ validations, records, excluded, learned, seances, tasteEffect, links, eyeProgress, onLaunchEye, kumoLab, radio, onClose }: Props) {
   const scrolled = useScrolled();
-  const key = `${validations.length}|${validations.filter((v) => v.tie).length}|${records.length}|${records.filter((r) => r.clip).length}|${records.filter((r) => r.fclip?.length).length}|${[...excluded].sort().join(',')}`;
+  const radioSeen = records.filter((r) => r.rclip).length;
+  const key = `${radio.running ? 'radio' : radioSeen}|${validations.length}|${validations.filter((v) => v.tie).length}|${records.length}|${records.filter((r) => r.clip).length}|${records.filter((r) => r.fclip?.length).length}|${[...excluded].sort().join(',')}`;
   const [result, setResult] = useState<LabResult | null>(cache?.key === key ? cache.result : null);
   const [error, setError] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -87,7 +90,9 @@ export function Labo({ validations, records, excluded, learned, seances, tasteEf
     () => (result ? kumoLabView(result, validations, records, excluded, readKumoLab()) : null),
     [result, kumoLab.version, validations, records, excluded],
   );
-  const candidates = result ? (kumo?.candidate ? [...result.candidates, kumo.candidate] : result.candidates) : [];
+  // « C-RADIO seul » : montré seulement quand C-RADIO a vu des photos (sinon ce serait la formule sous un autre nom).
+  const base = result ? result.candidates.filter((c) => c.id !== 'oeil-radio' && (c.id !== 'radio' || (radioSeen > 0 && !radio.running))) : [];
+  const candidates = result ? (kumo?.candidate ? [...base, kumo.candidate] : base) : [];
   const formula = candidates.find((c) => c.id === 'formule') ?? null;
   const others = candidates.filter((c) => c.id !== 'formule');
   const rate = (s: { right: number; total: number }) => (s.total ? s.right / s.total : 0);
@@ -129,6 +134,8 @@ export function Labo({ validations, records, excluded, learned, seances, tasteEf
       </section>
 
       <BarreOeil progress={eyeProgress} onLaunch={onLaunchEye} />
+
+      <RadioCarte radio={radio} seen={radioSeen} total={records.length} eye={result?.candidates.find((c) => c.id === 'oeil-radio')?.honest ?? null} mine={candidates.find((c) => c.id === 'radio')?.honest ?? null} />
 
       {kumo && kumo.total > 0 && formula && (
         <KumoCarte
@@ -522,6 +529,77 @@ function KumoCarte({
           <button className="bouton discret" onClick={onCurve}>
             Voir sa courbe séance par séance
           </button>
+        </>
+      )}
+    </section>
+  );
+}
+
+/**
+ * C-RADIO, l'œil plus puissant de NVIDIA, en essai (jalon 9, étape 3, point 81) : il regarde en coulisse les photos de vos
+ * choix, puis il est comparé à l'œil actuel avec exactement la même façon d'apprendre (« Nouvel œil seul »).
+ */
+function RadioCarte({
+  radio,
+  seen,
+  total,
+  eye,
+  mine,
+}: {
+  radio: { done: number; total: number; running: boolean; error: string | null; msPerPhoto: number | null };
+  seen: number;
+  total: number;
+  eye: { right: number; total: number } | null;
+  mine: { right: number; total: number } | null;
+}) {
+  if (!radio.running && seen === 0 && !radio.error) return null;
+  const pctDone = radio.total ? Math.round((radio.done / radio.total) * 100) : 0;
+  const minutes = Math.max(1, Math.round(((radio.total - radio.done) * (radio.msPerPhoto ?? 2500)) / 60000));
+  const rate = (x: { right: number; total: number } | null) => (x && x.total ? Math.round((x.right / x.total) * 100) : null);
+  return (
+    <section className="groupe kumo-carte">
+      <div className="kumo-titre">
+        <strong>C-RADIO, l’œil plus puissant</strong>
+        <span className="pastille-essai">en essai</span>
+      </div>
+      <p className="note">
+        L’œil de NVIDIA regarde, en coulisse, les photos de vos choix. Il est comparé à l’œil actuel avec exactement la même
+        façon d’apprendre : le meilleur des deux restera.
+      </p>
+      {radio.running ? (
+        <>
+          <div className="kumo-progres-ligne">
+            <strong>{pctDone} %</strong>
+            <span>
+              {radio.done} photos sur {radio.total} · environ {minutes} min
+            </span>
+          </div>
+          <div className="barre barre-kumo" role="progressbar" aria-valuenow={pctDone} aria-valuemin={0} aria-valuemax={100}>
+            <div style={{ width: `${pctDone}%` }} />
+          </div>
+          <p className="note">Gardez l’app ouverte, écran allumé. Chaque photo regardée est gardée, même si l’app se ferme.</p>
+        </>
+      ) : (
+        <>
+          <div className="kumo-duel">
+            <div>
+              <strong>{rate(mine) === null ? '—' : `${rate(mine)} %`}</strong>
+              <span>C-RADIO</span>
+            </div>
+            <div>
+              <strong>{rate(eye) === null ? '—' : `${rate(eye)} %`}</strong>
+              <span>œil actuel</span>
+            </div>
+            <div>
+              <strong>{seen}</strong>
+              <span>photos vues sur {total}</span>
+            </div>
+          </div>
+          <p className="note">
+            Paires bien rangées, chaque séance jugée avec ce qui a été appris sur les autres.
+            {radio.error ? ` Interrompu (${radio.error}) : il reprendra de lui-même.` : ''}
+            {seen < total ? ' Les photos qu’il n’a pas vues (séances effacées) sont jugées par la formule.' : ''}
+          </p>
         </>
       )}
     </section>

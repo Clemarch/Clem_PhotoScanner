@@ -1524,6 +1524,25 @@ lisible », besoin de refermer des séances anciennes rouvertes.
 - **Réglages › Séances › « Refermer »** sur la séance ouverte et sur les séances restées « en cours » : rien n'est
   envoyé à la suppression, la séance redevient « terminée » et peut être rouverte.
 
+### 81. Jalon 9, étape 3 (première partie) : C-RADIO en coulisse (29/11)
+
+Accord de l'utilisateur (29/11, « si c'est bon pour toi alors on continue »).
+- **Fichiers** : `public/models/onnx/cradio/` (deux morceaux, 146 Mo, cache `cradio-v1`), téléchargés après Kumo, hors
+  analyse ; l'essai des moteurs garde sa propre copie.
+- **Rattrapage** (`src/platform/vision/cradio.worker.ts`, `cradioRunner.ts`) : C-RADIO regarde l'aperçu gardé des
+  photos de vos choix qui n'ont pas encore son empreinte (séances les plus récentes d'abord), une à une, aperçu ramené à
+  256 × 256 ; ~1,5 s par photo dans Chromium. Chaque empreinte (1152 valeurs dans l'espace du grand SigLIP 2, 8 bits) est
+  gardée aussitôt dans le choix (`ChoiceRecord.rclip`, colonne de la sauvegarde ; retirée de la copie de secours légère).
+  Un seul gros calcul à la fois : jamais pendant une analyse, le nouvel œil ou Kumo ; Kumo de la séance ouverte passe avant.
+- **Labo** : candidat « C-RADIO seul », même apprentissage que « Nouvel œil seul », et un témoin caché « Nouvel œil (mêmes
+  photos que C-RADIO) » pour comparer à armes égales ; carte « C-RADIO, l'œil plus puissant » (progression jaune, puis les
+  deux pourcentages et le nombre de photos vues). Les photos des séances effacées n'ont pas d'aperçu : C-RADIO ne peut
+  pas les voir.
+- Vérifié dans Chromium : image d'essai passée en PNG puis redimensionnée comme un aperçu, ressemblance 0,999 avec le
+  corrigé ; chargement 2,7 s.
+- Reste (étape 3, suite) : vocabulaire de contexte recalculé avec le grand SigLIP 2, colonnes C-RADIO dans Kumo (nouvel
+  export), C-RADIO sur les nouvelles séances juste après le nouvel œil.
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.

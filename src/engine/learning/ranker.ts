@@ -32,10 +32,11 @@ export function emotionSummary(item: MediaItem): number[] | null {
 }
 
 /** Vecteur d'une photo pour le classement : mesures actuelles, émotions (et si elles existent), empreinte CLIP. */
-export function eyeVector(r: ChoiceRecord): number[] | null {
-  const clip = decodeEmbedding(r.clip);
+export function eyeVector(r: ChoiceRecord, field: 'clip' | 'rclip' = 'clip'): number[] | null {
+  const clip = decodeEmbedding(r[field]);
   // Seulement les empreintes du modèle actuel (SigLIP 2, 768 valeurs) : celles de CLIP (512, réglage 13) ne se comparent pas.
-  if (!clip || clip.length !== config.ranker.eyeDims) return null;
+  // C-RADIO (point 81) : 1152 valeurs, même façon d'apprendre (comparaison à armes égales avec l'œil actuel).
+  if (!clip || clip.length !== (field === 'clip' ? config.ranker.eyeDims : config.ranker.radioDims)) return null;
   const norm = Math.hypot(...clip) || 1;
   const c = config.ranker;
   const emo = r.emo && r.emo.length === 6 ? r.emo : null;

@@ -142,3 +142,5 @@ fichiers `public/models/onnx/kumo/` ; une ligne au rapport, rien d'autre de visi
 Étape 2 faite (point 80) : Kumo candidat du Labo, séance par séance (`kumoLabJobs`, fil `kumoLab.worker.ts`, résultats
 gardés par empreinte, `src/ui/kumoLab.ts`) ; calcul en arrière-plan ; une séance est recalculée quand ses poses validées changent, toutes quand une séance
 d'exemples s'ajoute (~40 s par séance et par mode).
+Étape 3, première partie (point 81) : C-RADIO en coulisse sur les aperçus des photos de vos choix (`cradio.worker.ts`,
+`ChoiceRecord.rclip`), candidat « C-RADIO seul » et témoin caché « oeil-radio » dans le Labo, fichiers `public/models/onnx/cradio/`.

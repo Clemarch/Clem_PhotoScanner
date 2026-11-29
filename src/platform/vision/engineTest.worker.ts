@@ -110,8 +110,8 @@ async function radio(base: string): Promise<RadioResult> {
   const t0 = performance.now();
   let s: Session;
   {
-    const a = await file(base, 'essai/cradio_b256.onnx.part0');
-    const b = await file(base, 'essai/cradio_b256.onnx.part1');
+    const a = await file(base, 'cradio/cradio_b256.onnx.part0');
+    const b = await file(base, 'cradio/cradio_b256.onnx.part1');
     const whole = new Uint8Array(a.length + b.length);
     whole.set(a);
     whole.set(b, a.length);
