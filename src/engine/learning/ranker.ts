@@ -8,6 +8,7 @@ import { mainFaces } from '../analysis/faces';
 import { FEATURE_NAMES, type ChoiceRecord, type MediaItem } from '../types';
 import { decodeEmbedding } from './embeddingCodec';
 import { unusable, type PoseValidation } from '../triage/calibration';
+import { pairId, redundantPairs } from './twins';
 
 const HAPPY = 4;
 const NEUTRAL = 5;
@@ -107,8 +108,10 @@ export function shadowCompare(validations: readonly PoseValidation[], records: r
     if (unusable(v)) continue;
     const kept = v.keys.filter((k) => v.kept.includes(k));
     const dropped = v.keys.filter((k) => !v.kept.includes(k));
+    const skip = redundantPairs(v.keys, new Set(v.kept), (k) => byKey.get(k)?.clip);
     for (const a of kept)
       for (const b of dropped) {
+        if (skip.has(pairId(a, b))) continue; // doublon d'une gardée (point 82)
         const ra = byKey.get(a);
         const rb = byKey.get(b);
         const xa = vectorOf(a);

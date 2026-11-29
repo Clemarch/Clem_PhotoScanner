@@ -14,6 +14,7 @@ import { FEATURE_NAMES, type ChoiceRecord } from '../types';
 import { contextScores, faceTraits } from './context';
 import { decodeEmbedding } from './embeddingCodec';
 import { mulberry32 } from './engineBench';
+import { pairId, redundantPairs } from './twins';
 import { unusable, type PoseValidation } from '../triage/calibration';
 
 /** Ce que Kumo lit d'une photo (une fiche de choix, ou une photo de la séance pas encore choisie). */
@@ -252,6 +253,8 @@ export interface KumoContextPose {
   at: number;
   keys: string[];
   kept: Set<string>;
+  /** Paires « doublon d'une gardée », jamais comptées (point 82, `twins.ts`). */
+  skip?: Set<string>;
 }
 
 /**
@@ -271,7 +274,8 @@ export function kumoContextPoses(
     if (unusable(v)) continue;
     const keys = v.keys.filter((k) => byKey.has(k));
     if (keys.length < 2) continue;
-    out.push({ sessionId: v.sessionId, at: v.at, keys, kept: new Set(v.kept) });
+    const kept = new Set(v.kept);
+    out.push({ sessionId: v.sessionId, at: v.at, keys, kept, skip: redundantPairs(keys, kept, (k) => byKey.get(k)?.clip) });
   }
   return out;
 }
@@ -313,7 +317,7 @@ export function pairAccuracy(poses: readonly KumoContextPose[], score: ReadonlyM
     for (const a of p.keys)
       if (p.kept.has(a))
         for (const b of p.keys) {
-          if (p.kept.has(b)) continue;
+          if (p.kept.has(b) || p.skip?.has(pairId(a, b))) continue;
           const sa = score.get(a);
           const sb = score.get(b);
           if (sa === undefined || sb === undefined) continue;
@@ -331,7 +335,7 @@ export function strictPairs(poses: readonly KumoContextPose[], score: ReadonlyMa
     for (const a of p.keys)
       if (p.kept.has(a))
         for (const b of p.keys) {
-          if (p.kept.has(b)) continue;
+          if (p.kept.has(b) || p.skip?.has(pairId(a, b))) continue;
           const sa = score.get(a);
           const sb = score.get(b);
           if (sa === undefined || sb === undefined) continue;
@@ -369,9 +373,10 @@ export function kumoLabJobs(validations: readonly PoseValidation[], byKey: Reado
     for (const mode of ['honest', 'curve'] as const) {
       const context = poses.filter((p) => p.sessionId !== s && (mode === 'honest' || before.has(p.sessionId)) && usable(p));
       // Empreinte : la séance testée (ses poses) et le nombre de séances d'exemples. Des poses ajoutées à une autre
-      // séance déjà présente ne relancent pas tout (calcul de ~40 s par séance) ; une nouvelle séance, si.
+      // séance déjà présente ne relancent pas tout (calcul de ~40 s par séance) ; une nouvelle séance, si. « v2 » : paires
+      // « doublon d'une gardée » écartées (point 82), anciens résultats recalculés une fois.
       const sessionsIn = new Set(context.map((p) => p.sessionId)).size;
-      jobs.push({ sessionId: s, mode, test, context, fingerprint: `${mode}|${s}|${test.length}:${test.reduce((n, p) => n + p.keys.length, 0)}|${sessionsIn}` });
+      jobs.push({ sessionId: s, mode, test, context, fingerprint: `v2|${mode}|${s}|${test.length}:${test.reduce((n, p) => n + p.keys.length, 0)}|${sessionsIn}` });
     }
   });
   return jobs;

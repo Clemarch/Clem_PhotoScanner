@@ -2,7 +2,11 @@
 // Labo d'apprentissage (jalon 7) : les candidats apprennent et sont testés dans ce fil, pour que l'écran reste fluide
 // (quelques secondes sur l'iPhone). Le fil est fermé à la fin.
 
-import { labPairs, runLab, type ChoiceRecord, type LabResult, type PoseValidation } from '../../engine';
+import { labPairs, runLab, setRadioVocab, type ChoiceRecord, type LabResult, type PoseValidation } from '../../engine';
+import { VOCAB_RADIO } from '../../engine/learning/vocabRadio.generated';
+
+// Vocabulaire de C-RADIO (point 82) : seulement dans ce fil.
+setRadioVocab(VOCAB_RADIO);
 
 export interface LabRequest {
   validations: PoseValidation[];

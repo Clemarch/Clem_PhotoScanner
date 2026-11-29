@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { kumoLabView, type KumoLabView } from '../kumoLab';
 import { readKumoLab } from '../../platform/vision/kumoRunner';
-import { accuracy, FEATURE_NAMES, WHY_LABELS, WHY_REASONS, type ChoiceRecord, type LabResult, type LearnedWeights, type PoseLink, type PoseValidation } from '../../engine';
+import { accuracy, FEATURE_NAMES, WITNESSES, WHY_LABELS, WHY_REASONS, type ChoiceRecord, type LabResult, type LearnedWeights, type PoseLink, type PoseValidation } from '../../engine';
 import type { SessionSummary } from '../../platform/storage/sessionStore';
 import { runLabInBackground } from '../../platform/worker/lab';
 import { tasteLine } from '../reasons';
@@ -11,6 +11,9 @@ import { BarreOeil } from '../BarreOeil';
 import type { EyeProgress } from '../session';
 import { useScrolled } from '../useScrolled';
 import { justesse } from '../justesse';
+
+/** Candidats qui ont besoin de C-RADIO. */
+const RADIO_IDS: ReadonlySet<string> = new Set(['radio', 'contexte-radio']);
 
 interface Props {
   validations: PoseValidation[];
@@ -90,8 +93,9 @@ export function Labo({ validations, records, excluded, learned, seances, tasteEf
     () => (result ? kumoLabView(result, validations, records, excluded, readKumoLab()) : null),
     [result, kumoLab.version, validations, records, excluded],
   );
-  // « C-RADIO seul » : montré seulement quand C-RADIO a vu des photos (sinon ce serait la formule sous un autre nom).
-  const base = result ? result.candidates.filter((c) => c.id !== 'oeil-radio' && (c.id !== 'radio' || (radioSeen > 0 && !radio.running))) : [];
+  // Candidats C-RADIO (« C-RADIO seul », « Formule + contexte (C-RADIO) ») : montrés seulement quand C-RADIO a vu des photos (sinon ce serait la formule sous un autre nom).
+  const radioReady = radioSeen > 0 && !radio.running;
+  const base = result ? result.candidates.filter((c) => !WITNESSES.has(c.id) && (!RADIO_IDS.has(c.id) || radioReady)) : [];
   const candidates = result ? (kumo?.candidate ? [...base, kumo.candidate] : base) : [];
   const formula = candidates.find((c) => c.id === 'formule') ?? null;
   const others = candidates.filter((c) => c.id !== 'formule');
@@ -135,7 +139,15 @@ export function Labo({ validations, records, excluded, learned, seances, tasteEf
 
       <BarreOeil progress={eyeProgress} onLaunch={onLaunchEye} />
 
-      <RadioCarte radio={radio} seen={radioSeen} total={records.length} eye={result?.candidates.find((c) => c.id === 'oeil-radio')?.honest ?? null} mine={candidates.find((c) => c.id === 'radio')?.honest ?? null} />
+      <RadioCarte
+        radio={radio}
+        seen={radioSeen}
+        total={records.length}
+        eye={result?.candidates.find((c) => c.id === 'oeil-radio')?.honest ?? null}
+        mine={candidates.find((c) => c.id === 'radio')?.honest ?? null}
+        eyeIdeas={result?.candidates.find((c) => c.id === 'contexte-temoin')?.honest ?? null}
+        mineIdeas={candidates.find((c) => c.id === 'contexte-radio')?.honest ?? null}
+      />
 
       {kumo && kumo.total > 0 && formula && (
         <KumoCarte
@@ -159,7 +171,8 @@ export function Labo({ validations, records, excluded, learned, seances, tasteEf
             <p className="note">
               Pour chaque séance, ce que l’app aurait prédit ce jour-là avec ce qu’elle avait appris <strong>avant</strong> :
               part des paires (une photo gardée, une supprimée, même pose) où elle met devant celle que vous gardez. 50 %,
-              c’est le hasard.
+              c’est le hasard. Une photo supprimée parce qu’elle doublait une autre photo gardée n’est comparée qu’à
+              celle-ci.
             </p>
             <div className="puces" role="group" aria-label="Candidat comparé à la formule">
               {others.map((c) => (
@@ -545,12 +558,16 @@ function RadioCarte({
   total,
   eye,
   mine,
+  eyeIdeas,
+  mineIdeas,
 }: {
   radio: { done: number; total: number; running: boolean; error: string | null; msPerPhoto: number | null };
   seen: number;
   total: number;
   eye: { right: number; total: number } | null;
   mine: { right: number; total: number } | null;
+  eyeIdeas: { right: number; total: number } | null;
+  mineIdeas: { right: number; total: number } | null;
 }) {
   if (!radio.running && seen === 0 && !radio.error) return null;
   const pctDone = radio.total ? Math.round((radio.done / radio.total) * 100) : 0;
@@ -581,6 +598,7 @@ function RadioCarte({
         </>
       ) : (
         <>
+          <p className="note">Image entière, apprise sur vos choix :</p>
           <div className="kumo-duel">
             <div>
               <strong>{rate(mine) === null ? '—' : `${rate(mine)} %`}</strong>
@@ -593,6 +611,17 @@ function RadioCarte({
             <div>
               <strong>{seen}</strong>
               <span>photos vues sur {total}</span>
+            </div>
+          </div>
+          <p className="note">Formule + idées lues dans l’image (regard, émotions, cadrage, lumière) :</p>
+          <div className="kumo-duel">
+            <div>
+              <strong>{rate(mineIdeas) === null ? '—' : `${rate(mineIdeas)} %`}</strong>
+              <span>lues par C-RADIO</span>
+            </div>
+            <div>
+              <strong>{rate(eyeIdeas) === null ? '—' : `${rate(eyeIdeas)} %`}</strong>
+              <span>lues par l’œil actuel</span>
             </div>
           </div>
           <p className="note">

@@ -13,7 +13,8 @@ import { decodeEmbedding } from './embeddingCodec';
 import { eyeVector, rankScore, trainRanker } from './ranker';
 import { unusable, type PoseValidation } from '../triage/calibration';
 import { trainPairNet } from './nn';
-import { contextScores, contextStats, faceTraits, rankingIdeas } from './context';
+import { contextScores, contextStats, faceTraits, radioContextScores, rankingIdeas } from './context';
+import { pairId, redundantPairs } from './twins';
 
 export interface LabPair {
   sessionId: string;
@@ -58,7 +59,10 @@ export interface LabResult {
   winner: string | null;
 }
 
-/** Paires « gardée / supprimée » des poses validées (mêmes règles que la justesse : validations trop rapides écartées). */
+/**
+ * Paires « gardée / supprimée » des poses validées (mêmes règles que la justesse : validations trop rapides écartées),
+ * sans les paires « doublon d'une gardée » (point 82, `twins.ts`).
+ */
 export function labPairs(validations: readonly PoseValidation[], records: readonly ChoiceRecord[], excluded: ReadonlySet<string> = new Set()): LabPair[] {
   const byKey = new Map(records.map((r) => [r.key, r]));
   // Une pose validée deux fois dans une séance : la dernière validation compte.
@@ -67,8 +71,11 @@ export function labPairs(validations: readonly PoseValidation[], records: readon
   const out: LabPair[] = [];
   for (const v of last.values()) {
     if (unusable(v)) continue;
+    // Supprimée parce qu'elle doublait une autre gardée : pas comparée aux autres gardées (point 82).
+    const skip = redundantPairs(v.keys, new Set(v.kept), (k) => byKey.get(k)?.clip);
     for (const a of v.keys.filter((k) => v.kept.includes(k)))
       for (const b of v.keys.filter((k) => !v.kept.includes(k))) {
+        if (skip.has(pairId(a, b))) continue;
         const keep = byKey.get(a);
         const drop = byKey.get(b);
         if (keep && drop) out.push({ sessionId: v.sessionId, keep, drop });
@@ -138,12 +145,12 @@ function clipUnit(r: ChoiceRecord): Float32Array | null {
 // causalité ») : l'app ne doit pas apprendre à garder la dernière photo d'une rafale parce qu'elle est la dernière.
 
 /** Formule + critères + émotions + vocabulaire de contexte sur l'image entière (jalon 8, point 62). */
-function trainContext(pairs: readonly LabPair[]): LabScorer {
+function trainContext(pairs: readonly LabPair[], score: (r: ChoiceRecord) => Float32Array | null = contextScores): LabScorer {
   const train = sample(pairs, config.context.maxTrainPairs);
-  const stats = contextStats(train.flatMap((p) => [p.keep, p.drop]));
+  const stats = contextStats(train.flatMap((p) => [p.keep, p.drop]), score);
   const ideas = rankingIdeas();
   const vec = (r: ChoiceRecord): number[] => {
-    const s = stats ? contextScores(r) : null;
+    const s = stats ? score(r) : null;
     const emo = r.emo && r.emo.length === 6 ? r.emo : [0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
     return [
       ...FEATURE_NAMES.map((n) => r.features[n] ?? 0.5),
@@ -318,7 +325,19 @@ export const LAB_CANDIDATES: readonly LabCandidate[] = [
     id: 'contexte',
     label: 'Formule + contexte',
     description: `La formule, corrigée par ce que le nouvel œil lit dans l’image (regard, yeux, émotions, cadrage, lumière : plus de 100 idées).`,
-    train: trainContext,
+    train: (pairs) => trainContext(pairs),
+  },
+  {
+    id: 'contexte-radio',
+    label: 'Formule + contexte (C-RADIO)',
+    description: 'Comme « Formule + contexte », mais les idées sont lues par C-RADIO, l’œil plus puissant, au lieu de l’œil actuel : en essai.',
+    train: (pairs) => trainContext(pairs, radioContextScores),
+  },
+  {
+    id: 'contexte-temoin',
+    label: 'Formule + contexte (mêmes photos que C-RADIO)',
+    description: 'Témoin de « Formule + contexte (C-RADIO) » : les idées lues par l’œil actuel, sur les seules photos que C-RADIO a vues.',
+    train: (pairs) => trainContext(pairs, (r) => (r.rclip ? contextScores(r) : null)),
   },
   {
     id: 'visages',
@@ -339,6 +358,9 @@ export const LAB_CANDIDATES: readonly LabCandidate[] = [
     train: trainNet,
   },
 ];
+
+/** Témoins cachés : ils servent à comparer C-RADIO à armes égales, jamais à gagner. */
+export const WITNESSES: ReadonlySet<string> = new Set(['oeil-radio', 'contexte-temoin']);
 
 function scorePairs(scorer: LabScorer, test: readonly LabPair[]): Score {
   let right = 0;
@@ -371,7 +393,7 @@ export function runLab(pairs: readonly LabPair[], candidates: readonly LabCandid
   const formula = results.find((r) => r.id === 'formule');
   const rate = (s: Score) => (s.total ? s.right / s.total : 0);
   const best = results
-    .filter((r) => r.id !== 'formule' && r.id !== 'oeil-radio')
+    .filter((r) => r.id !== 'formule' && !WITNESSES.has(r.id))
     .sort((a, b) => rate(b.honest) - rate(a.honest))[0];
   const winner =
     formula && best && best.honest.total >= config.lab.minPairs && rate(best.honest) - rate(formula.honest) >= config.lab.minGain ? best.id : null;

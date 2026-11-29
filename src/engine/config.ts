@@ -467,6 +467,12 @@ export const config = {
     /** Un candidat ne bat la formule que s'il fait mieux d'au moins `minGain` (en part des paires) sur `minPairs` paires. */
     minGain: 0.03,
     minPairs: 300,
+    /**
+     * Quasi identiques (point 82) : ressemblance SigLIP 2 au moins égale. Une photo supprimée qui double une autre
+     * gardée n'est pas comparée aux autres gardées (mesuré le 30/11 sur 682 paires : 127 paires de ce genre ; à 0,93
+     * ou 0,97, mêmes conclusions).
+     */
+    twinCosine: 0.95,
   },
   /** Kumo Tabular en coulisse (jalon 9, étape 1, point 79). */
   kumo: {

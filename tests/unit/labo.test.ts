@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contextIdeas, contextScores, contextStats, encodeEmbedding, faceFeatures, faceIdeas, faceStats, trainPairNet, type NetPair, labPairs, runLab, topIdeas, LAB_CANDIDATES, type ChoiceRecord, type PoseValidation } from '../../src/engine';
+import { contextIdeas, contextScores, contextStats, encodeEmbedding, faceFeatures, faceIdeas, faceStats, trainPairNet, type NetPair, labPairs, runLab, topIdeas, LAB_CANDIDATES, pairId, radioContextScores, redundantPairs, WITNESSES, type ChoiceRecord, type PoseValidation } from '../../src/engine';
 
 // Labo d'apprentissage (jalon 7) : candidats mis en concurrence honnêtement sur les poses validées.
 const unit = (seed: number) => {
@@ -194,5 +194,55 @@ describe('« Pourquoi ? » et « se valent » (point 65)', () => {
     const t = faceTraits({ key: 'y|1', fclip: [encodeEmbedding(unit(3))!, encodeEmbedding(unit(4))!] });
     expect(t).toHaveLength(2 * n + 1);
     expect(t[2 * n]).toBe(1);
+  });
+});
+
+describe('paires « doublon d’une gardée » (point 82)', () => {
+  // Pose : « meilleure » et sa quasi-jumelle (supprimée), plus une photo différente gardée pour ce qu'elle a d'autre.
+  const best = rec('best', styleA, 0.6);
+  const twin = rec('twin', styleA, 0.59);
+  const other = rec('other', styleB, 0.4);
+  const v = val('s', 1, ['best', 'twin', 'other'], ['best', 'other']);
+
+  it('la jumelle supprimée est comparée à sa gardée, pas à la photo gardée pour sa différence', () => {
+    expect(redundantPairs(v.keys, new Set(v.kept), (k) => ({ best, twin, other })[k]?.clip)).toEqual(new Set([pairId('other', 'twin')]));
+    const pairs = labPairs([v], [best, twin, other]);
+    expect(pairs.map((p) => `${p.keep.key}>${p.drop.key}`)).toEqual(['best>twin']);
+  });
+
+  it('sans jumelle gardée, ou sans empreinte, toutes les paires comptent', () => {
+    const lone = rec('lone', unit(4), 0.5); // ni jumelle de « best », ni de « other »
+    expect(labPairs([val('s', 2, ['best', 'lone', 'other'], ['best', 'other'])], [best, lone, other])).toHaveLength(2);
+    const noClip = ['best', 'twin', 'other'].map((k) => rec(k, null, 0.5));
+    expect(labPairs([v], noClip)).toHaveLength(2);
+  });
+});
+
+describe('vocabulaire de contexte pour C-RADIO (point 82)', () => {
+  it('mêmes idées, même ordre, 1152 valeurs ; une photo « qui ressemble » à une idée la place en tête', async () => {
+    const { VOCAB } = await import('../../src/engine/learning/vocab.generated');
+    const { VOCAB_RADIO } = await import('../../src/engine/learning/vocabRadio.generated');
+    const { decodeEmbedding, setRadioVocab } = await import('../../src/engine');
+    expect(VOCAB_RADIO.map(([id]) => id)).toEqual(VOCAB.map(([id]) => id));
+    // Sans vocabulaire (écran principal) : rien n'est lu.
+    expect(radioContextScores({ key: 'r|0', rclip: encodeEmbedding(Array.from(decodeEmbedding(VOCAB_RADIO[0]![1])!))! })).toBeNull();
+    setRadioVocab(VOCAB_RADIO);
+    for (const [, code] of VOCAB_RADIO) expect(decodeEmbedding(code)!.length).toBe(1152);
+    const j = VOCAB.findIndex(([id]) => id === 'regard_ailleurs');
+    const s = radioContextScores({ key: 'r|1', rclip: encodeEmbedding(Array.from(decodeEmbedding(VOCAB_RADIO[j]![1])!))! })!;
+    expect(s[j]).toBeGreaterThan(0.99);
+    expect(Math.max(...Array.from(s))).toBe(s[j]);
+    expect(radioContextScores({ key: 'r|2', rclip: undefined })).toBeNull();
+    // Une empreinte de l'œil actuel (768) n'est pas lue comme une empreinte C-RADIO.
+    expect(radioContextScores({ key: 'r|3', rclip: encodeEmbedding(styleA)! })).toBeNull();
+  });
+
+  it('« Formule + contexte (C-RADIO) » sans C-RADIO : c’est la formule ; ses témoins ne gagnent jamais', () => {
+    const { records, validations } = world();
+    const r = runLab(labPairs(validations, records), LAB_CANDIDATES.filter((c) => ['formule', 'contexte-radio', 'contexte-temoin', 'oeil-radio'].includes(c.id)));
+    for (const id of ['contexte-radio', 'contexte-temoin']) expect(r.candidates.find((c) => c.id === id)!.honest).toEqual({ right: 0, total: 45 });
+    expect([...WITNESSES]).toEqual(['oeil-radio', 'contexte-temoin']);
+    // « oeil-radio » sans C-RADIO : la formule aussi (il ne regarde que les photos vues par C-RADIO).
+    expect(r.winner).toBeNull();
   });
 });
