@@ -18,7 +18,7 @@ hsemotion_b0_va.onnx
 Essai des nouveaux moteurs (jalon 9, étape 0, depuis le 29/11), dossier essai/ : téléchargés seulement quand
 l'utilisateur lance l'essai dans Réglages, effaçables d'un geste. Fabriqués de mon côté (tools/jalon9/).
 
-essai/kumo_*.onnx (11 fichiers)
+kumo/kumo_*.onnx (11 fichiers ; depuis le 29/11 au soir, aussi pour Kumo en coulisse, téléchargés après le nouvel œil)
   Kumo Tabular, taille « small » (NVIDIA, paquet structured-data-models 0.3.0), licence OpenMDW-1.1
   (usage, modification et redistribution permis, y compris commerciaux, en conservant cette mention de licence).
   Cœur du modèle découpé en étapes, poids compressés en 8 bits.

@@ -1,6 +1,6 @@
 // Décision finale d'une photo : le choix de l'utilisateur s'il en a fait un, sinon celui de l'app.
 
-import { FEATURES_VERSION, config, emotionSummary, decodeEmbedding, encodeEmbedding, mainFaces, photoKey, type ChoiceRecord, type MediaItem, type PackAnalysis } from '../engine';
+import { FEATURES_VERSION, config, emotionSummary, decodeEmbedding, encodeEmbedding, mainFaces, photoKey, type ChoiceRecord, type KumoPhoto, type MediaItem, type PackAnalysis } from '../engine';
 
 /** Empreintes des visages principaux recadrés (les plus grands d'abord), codées ; absentes si non calculées. */
 export function faceClipsOf(item: MediaItem): string[] | undefined {
@@ -44,6 +44,16 @@ export function finalKeep(item: MediaItem, pack: PackAnalysis, choices: Choices)
 export function stateLook(state: FinalState): { css: string; mark: string; label: string } {
   if (state.review) return { css: 'verifier', mark: '?', label: 'à vérifier' };
   return state.keep ? { css: 'garder', mark: '✓', label: 'à garder' } : { css: 'supprimer', mark: '✕', label: 'à supprimer' };
+}
+
+/** Ce que Kumo lit d'une photo de la séance (mêmes mesures qu'une fiche de choix, point 79). */
+export function kumoPhotoOf(item: MediaItem, pack: PackAnalysis): KumoPhoto | null {
+  const score = pack.scores.get(item.id);
+  if (!score) return null;
+  const clip = encodeEmbedding(item.clip ?? null);
+  const emo = emotionSummary(item);
+  const fclip = faceClipsOf(item);
+  return { key: photoKey(item), features: score.features, baseScore: score.baseScore, ...(clip ? { clip } : {}), ...(emo ? { emo } : {}), ...(fclip ? { fclip } : {}) };
 }
 
 /** `implicit` : accord silencieux avec l'app (photo laissée telle quelle, puis envoyée à la suppression). */

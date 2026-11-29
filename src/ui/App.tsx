@@ -67,7 +67,7 @@ import { forgetLastBackupCount } from '../platform/storage/backupFile';
 import type { DeviceReport } from '../platform/device';
 import { buildReport } from './report';
 import { formatDate, formatMs } from './format';
-import { eyePatches, makeRecord, needsEye, withEye, type Choice, type Choices } from './choices';
+import { eyePatches, kumoPhotoOf, makeRecord, needsEye, withEye, type Choice, type Choices } from './choices';
 import { createFaceDetector, type FaceDetector } from '../platform/vision/faceDetector';
 import { createObjectDetector, type ObjectDetector } from '../platform/vision/objectDetector';
 import { findFaces } from '../platform/vision/retry';
@@ -84,9 +84,10 @@ import {
 import { BandeauMiseAJour } from './BandeauMiseAJour';
 import { createAnalyzer } from '../platform/worker/analyzer';
 import { engineTestRunning, stopEngineTest } from '../platform/vision/engineTest';
+import { kumoRunning, readKumoOutcome, runKumoInBackground, stopKumo, type KumoOutcome } from '../platform/vision/kumoRunner';
 import { EYE_RELEASE_WAIT_MS, runEyeInBackground, waitForRelease, type EyeRun } from '../platform/vision/eyeRunner';
 import { setBusy, watchForegroundUpdates } from '../platform/update';
-import { ensureModels, modelsState, type ModelsState } from '../platform/storage/models';
+import { ensureModels, KUMO_SET, modelsState, type ModelsState } from '../platform/storage/models';
 import type { SavedSessionMeta } from '../platform/storage/sessionStore';
 import type { AnalyzeResult } from '../platform/image/types';
 import type { EyeProgress, Session } from './session';
@@ -197,6 +198,32 @@ export function App() {
   const modelsDownload = useRef<AbortController | null>(null);
   const analysing = useRef(false);
   const resumeModels = useRef(false);
+  // Kumo en coulisse (jalon 9, étape 1, point 79) : fichiers (téléchargés après ceux du nouvel œil), calcul, résultat.
+  const [kumoReady, setKumoReady] = useState(false);
+  const kumoDownload = useRef<AbortController | null>(null);
+  const [kumoBusy, setKumoBusy] = useState(false);
+  const [kumoOutcome, setKumoOutcome] = useState<KumoOutcome | null>(() => readKumoOutcome());
+  const kumoDone = useRef<string | null>(kumoOutcome?.sessionId ?? null);
+  const downloadKumo = () => {
+    if (kumoDownload.current || analysing.current) return;
+    const controller = new AbortController();
+    kumoDownload.current = controller;
+    void ensureModels(() => {}, controller.signal, KUMO_SET)
+      .then((state) => setKumoReady(state.ready))
+      .finally(() => {
+        if (kumoDownload.current === controller) kumoDownload.current = null;
+      });
+  };
+  /** Arrête Kumo (une analyse ou le nouvel œil passe avant) ; il sera relancé ensuite pour cette séance. */
+  const pauseKumo = () => {
+    kumoDownload.current?.abort();
+    kumoDownload.current = null;
+    if (kumoRunning()) {
+      stopKumo();
+      kumoDone.current = null;
+      setKumoBusy(false);
+    }
+  };
   /**
    * Télécharge les modèles manquants. Jamais deux fois en même temps (« Réessayer » touché deux fois), ni pendant une
    * analyse : son tampon de 95 Mo s'ajouterait à la mémoire de l'analyse, celle qu'iOS surveille ; il reprend après.
@@ -620,6 +647,7 @@ export function App() {
     if (analysing.current) return;
     // Pendant l'essai des nouveaux moteurs : pas de nouvel œil (il repartira avec le rattrapage des séances).
     if (engineTestRunning()) return;
+    pauseKumo();
     eyeRun.current?.cancel();
     const byId = new Map(results.map((r) => [r.item.id, r]));
     // Photos réellement analysées seulement : RAW et vidéos sont mis de côté, jamais décodés ; captures non plus.
@@ -683,6 +711,29 @@ export function App() {
       },
     );
   };
+
+  // Kumo en coulisse (point 79) : une fois par séance, quand plus rien d'autre ne tourne (analyse, nouvel œil, essai).
+  // Il ne décide rien : son avis va au rapport, puis au Labo (étape 2).
+  // Fichiers de Kumo : vérifiés, et téléchargés s'il le faut, une fois ceux du nouvel œil là, hors analyse.
+  useEffect(() => {
+    if (!models?.ready || progress || kumoReady || kumoDownload.current) return;
+    void modelsState(KUMO_SET).then((state) => (state.ready ? setKumoReady(true) : downloadKumo()));
+  }, [models, progress, kumoReady]);
+  useEffect(() => {
+    if (!session || !day || !recordsLoaded || !kumoReady || progress || eyeProgress || analysing.current || eyeRun.current) return;
+    if (engineTestRunning() || kumoRunning()) return;
+    if (kumoDone.current === session.id) return;
+    const poses = day.packs.flatMap((pack) =>
+      pack.poses.filter((p) => p.items.length >= 2).map((p) => p.items.flatMap((item) => kumoPhotoOf(item, pack) ?? [])).filter((p) => p.length >= 2),
+    );
+    kumoDone.current = session.id;
+    if (poses.length === 0) return;
+    setKumoBusy(true);
+    runKumoInBackground({ sessionId: session.id, records, validations, excluded: [...excluded], poses }, (outcome) => {
+      setKumoBusy(false);
+      setKumoOutcome(outcome);
+    });
+  }, [session, day, recordsLoaded, models, progress, eyeProgress, kumoReady]);
 
   // Séance reprise ou rouverte (iOS a fermé l'app, mise à jour installée) : le nouvel œil s'était arrêté en route et
   // ne repartait jamais ; il reprend sur les aperçus gardés, pour les photos qui n'ont pas encore ses mesures (25/11).
@@ -808,6 +859,7 @@ export function App() {
     setProgress({ done: 0, total: files.length, name: '' });
     // Une analyse passe avant l'essai des nouveaux moteurs (un seul gros calcul à la fois).
     stopEngineTest();
+    pauseKumo();
     analysing.current = true;
     // Mémoire iOS : le téléchargement des modèles du nouvel œil s'arrête pendant l'analyse, il reprend juste après.
     if (modelsDownload.current) {
@@ -1166,7 +1218,7 @@ export function App() {
       shadow={shadow}
       models={models}
       onRetryModels={retryModels}
-      heavyBusy={progress !== null || eyeProgress !== null}
+      heavyBusy={progress !== null || eyeProgress !== null || kumoBusy}
       seances={seances}
       currentId={closed ? null : (session?.id ?? null)}
       onReopen={(id) => void reopen(id)}

@@ -28,6 +28,27 @@ export interface ModelSet {
 
 export const EYE_SET: ModelSet = { cache: MODEL_CACHE, family: 'nouvel-oeil-', files: EYE_MODELS };
 
+/** Kumo Tabular découpé en 11 étapes (jalon 9, licence OpenMDW-1.1), 60 Mo. */
+const KUMO_FILES: readonly ModelFile[] = [
+    { file: 'kumo/kumo_embed.onnx', bytes: 428_333, sha256: 'bd64e962c88c9350f86da86a6d8f2c49714d150c48fea53d19b00507cdcc6f44' },
+    { file: 'kumo/kumo_addy.onnx', bytes: 10_545, sha256: '001f7f8dcd87eb8ed3c5b34a0cad0acabcf2cc243b3036e592429ab755906c7f' },
+    { file: 'kumo/kumo_induce0.onnx', bytes: 498_300, sha256: 'e8cead1414095e1cf0c0b1026426a3372bc898c39d2099d01c0e4d7c9f4c6e29' },
+    { file: 'kumo/kumo_induce1.onnx', bytes: 498_300, sha256: '31efb417103205214469ae4f16343398a58be1d7bc74ac639316e035192b46fe' },
+    { file: 'kumo/kumo_induce2.onnx', bytes: 498_300, sha256: '5a72140b23641ae3b3ec464499368365aff0523c786ae7b25f3fc2d204fdb4b1' },
+    { file: 'kumo/kumo_induce3.onnx', bytes: 498_300, sha256: '3491c60cb7fa36caaf35e17040fddeacfd6bd157ab943ae79102a229afe87368' },
+    { file: 'kumo/kumo_layerh0.onnx', bytes: 920_913, sha256: '66eb6bc65a70e100a34ef984c151ab449f444534bfa026decdff9434165ee8a6' },
+    { file: 'kumo/kumo_layerh1.onnx', bytes: 920_913, sha256: '8db82d73c17cfb811cc3a736a3a8b66ff474a157a26aea3817bb77e776415849' },
+    { file: 'kumo/kumo_layerh2.onnx', bytes: 920_913, sha256: '05e7ab865b7875a07125db9554e4226ebabc2a26872ed018e52e91dbdc7137a1' },
+    { file: 'kumo/kumo_layerh3.onnx', bytes: 919_743, sha256: 'f626312f66dd43b51b1d951ec1794ba33805f5a60200605e054582c5230b75a6' },
+    { file: 'kumo/kumo_head.onnx', bytes: 55_726_848, sha256: '021c07b690c538fd5ff2042533c874a55171d04b997a1edb244c2b3c2fba3b19' },
+];
+
+/**
+ * Kumo en coulisse (jalon 9, étape 1, point 79) : téléchargé après les modèles du nouvel œil, dans son propre cache ;
+ * l'essai des moteurs garde sa copie à part (effaçable sans toucher à celle-ci).
+ */
+export const KUMO_SET: ModelSet = { cache: 'kumo-v1', family: 'kumo-', files: KUMO_FILES };
+
 /**
  * Essai des nouveaux moteurs (jalon 9, étape 0, point 78) : Kumo Tabular découpé en 11 étapes, C-RADIO en deux
  * morceaux (GitHub refuse les fichiers de plus de 100 Mo), et le corrigé. Téléchargés seulement quand l'utilisateur
@@ -37,18 +58,8 @@ export const ENGINE_TEST_SET: ModelSet = {
   cache: 'essai-moteurs-v1',
   family: 'essai-moteurs-',
   files: [
+    ...KUMO_FILES,
     { file: 'essai/reference.json', bytes: 12_551, sha256: 'b37d5d10ad4165eca60c9e993f9ec4cd92031420fa7668cde811e16b9eb798e2' },
-    { file: 'essai/kumo_embed.onnx', bytes: 428_333, sha256: 'bd64e962c88c9350f86da86a6d8f2c49714d150c48fea53d19b00507cdcc6f44' },
-    { file: 'essai/kumo_addy.onnx', bytes: 10_545, sha256: '001f7f8dcd87eb8ed3c5b34a0cad0acabcf2cc243b3036e592429ab755906c7f' },
-    { file: 'essai/kumo_induce0.onnx', bytes: 498_300, sha256: 'e8cead1414095e1cf0c0b1026426a3372bc898c39d2099d01c0e4d7c9f4c6e29' },
-    { file: 'essai/kumo_induce1.onnx', bytes: 498_300, sha256: '31efb417103205214469ae4f16343398a58be1d7bc74ac639316e035192b46fe' },
-    { file: 'essai/kumo_induce2.onnx', bytes: 498_300, sha256: '5a72140b23641ae3b3ec464499368365aff0523c786ae7b25f3fc2d204fdb4b1' },
-    { file: 'essai/kumo_induce3.onnx', bytes: 498_300, sha256: '3491c60cb7fa36caaf35e17040fddeacfd6bd157ab943ae79102a229afe87368' },
-    { file: 'essai/kumo_layerh0.onnx', bytes: 920_913, sha256: '66eb6bc65a70e100a34ef984c151ab449f444534bfa026decdff9434165ee8a6' },
-    { file: 'essai/kumo_layerh1.onnx', bytes: 920_913, sha256: '8db82d73c17cfb811cc3a736a3a8b66ff474a157a26aea3817bb77e776415849' },
-    { file: 'essai/kumo_layerh2.onnx', bytes: 920_913, sha256: '05e7ab865b7875a07125db9554e4226ebabc2a26872ed018e52e91dbdc7137a1' },
-    { file: 'essai/kumo_layerh3.onnx', bytes: 919_743, sha256: 'f626312f66dd43b51b1d951ec1794ba33805f5a60200605e054582c5230b75a6' },
-    { file: 'essai/kumo_head.onnx', bytes: 55_726_848, sha256: '021c07b690c538fd5ff2042533c874a55171d04b997a1edb244c2b3c2fba3b19' },
     { file: 'essai/cradio_b256.onnx.part0', bytes: 75_000_000, sha256: 'f4e615307b4bc66f005102622320d6ec6edcd3027e70e6101a909f6e993fff2c' },
     { file: 'essai/cradio_b256.onnx.part1', bytes: 70_595_764, sha256: '3b80ac9fd1e72afd026add0e14d89a3b1c12d0d82ec3c1adb1a60dbf5b7332db' },
   ],

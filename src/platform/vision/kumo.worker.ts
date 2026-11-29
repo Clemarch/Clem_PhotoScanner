@@ -1,0 +1,111 @@
+/// <reference lib="webworker" />
+// Kumo en coulisse (jalon 9, étape 1, point 79), dans son propre fil : il apprend des poses validées des autres
+// séances et donne une probabilité « gardée » à chaque photo des poses de la séance. Il ne décide rien : le résultat
+// sert au rapport, puis au Labo (étape 2). Mémoire plafonnée à 1 Go comme le nouvel œil ; fil fermé à la fin.
+
+import { config, KUMO_COLUMNS, kumoBasis, kumoContextPoses, kumoContextTable, kumoPoseRows, pairAccuracy, type KumoPhoto, type PoseValidation } from '../../engine';
+import { KUMO_SET, readModel } from '../storage/models';
+import { capSharedWasmMemory } from './eye';
+import { kumoEngine, loadKumo } from './kumoModel';
+
+const memories: WebAssembly.Memory[] = [];
+capSharedWasmMemory();
+{
+  const Inner = WebAssembly.Memory;
+  const Tracked = function (d: WebAssembly.MemoryDescriptor) {
+    const m = new Inner(d);
+    memories.push(m);
+    return m;
+  } as unknown as typeof WebAssembly.Memory;
+  Tracked.prototype = Inner.prototype;
+  WebAssembly.Memory = Tracked;
+}
+const wasmMB = () => Math.round(memories.reduce((n, m) => n + m.buffer.byteLength, 0) / 1048576);
+
+export interface KumoRequest {
+  /** Adresse complète du dossier des modèles. */
+  base: string;
+  sessionId: string;
+  /** Toutes les fiches de choix (exemples) ; validations ; séances hors statistiques. */
+  records: KumoPhoto[];
+  validations: PoseValidation[];
+  excluded: string[];
+  /** Poses de la séance (au moins deux photos), photos décrites comme des fiches. */
+  poses: KumoPhoto[][];
+}
+
+export interface KumoStats {
+  contextRows: number;
+  contextPoses: number;
+  queryRows: number;
+  /** Préparation du tableau, chargement, calcul (ms). */
+  tableMs: number;
+  loadMs: number;
+  runMs: number;
+  memMB: number;
+  /** Mesure honnête sur les poses de cette séance déjà validées (jamais dans le contexte) : paires bien rangées. */
+  kumoOk: number;
+  formulaOk: number;
+  pairs: number;
+}
+
+export type KumoResponse =
+  | { ok: true; stats: KumoStats; probabilities: [string, number][] }
+  | { ok: false; error: string; skipped?: true; memMB: number }
+  | { step: string };
+
+const scope = self as unknown as DedicatedWorkerGlobalScope;
+
+scope.onmessage = async (event: MessageEvent<KumoRequest>) => {
+  const { base, sessionId, records, validations, excluded, poses } = event.data;
+  try {
+    const t0 = performance.now();
+    const byKey = new Map(records.map((r) => [r.key, r]));
+    const basis = kumoBasis([...records, ...poses.flat()]);
+    const contextPoses = kumoContextPoses(validations, byKey, new Set(excluded), sessionId);
+    const context = kumoContextTable(contextPoses, byKey, basis);
+    if (context.labels.length < config.kumo.minContextRows) {
+      scope.postMessage({ ok: false, skipped: true, error: `trop peu d'exemples (${context.labels.length} photos de poses validées)`, memMB: 0 } satisfies KumoResponse);
+      return;
+    }
+    const rows = poses.map((p) => kumoPoseRows(p, basis));
+    const query = new Float32Array(rows.reduce((n, r) => n + r.length, 0));
+    rows.reduce((o, r) => (query.set(r, o), o + r.length), 0);
+    const tableMs = performance.now() - t0;
+    const t1 = performance.now();
+    const ort = await kumoEngine();
+    const model = await loadKumo(ort, async (stage) => {
+      const bytes = await readModel(base, `kumo/kumo_${stage}.onnx`, KUMO_SET.cache);
+      if (!bytes) throw new Error(`fichier kumo_${stage}.onnx pas encore téléchargé`);
+      return bytes;
+    });
+    const loadMs = performance.now() - t1;
+    const t2 = performance.now();
+    let prob: Float32Array;
+    try {
+      prob = await model.predict(context.rows, context.labels, query, (step) => scope.postMessage({ step } satisfies KumoResponse));
+    } finally {
+      await model.release();
+    }
+    const runMs = performance.now() - t2;
+    const probabilities: [string, number][] = [];
+    let i = 0;
+    for (const p of poses) for (const photo of p) probabilities.push([photo.key, prob[i++]!]);
+    // Poses de cette séance déjà validées : Kumo face à la formule, sur les mêmes paires.
+    const own = kumoContextPoses(validations, byKey, new Set(excluded)).filter((p) => p.sessionId === sessionId);
+    const kumoScore = new Map(probabilities);
+    const formula = new Map([...byKey].map(([k, r]) => [k, r.baseScore]));
+    const k = pairAccuracy(own, kumoScore);
+    const f = pairAccuracy(
+      own.map((p) => ({ ...p, keys: p.keys.filter((key) => kumoScore.has(key)) })),
+      formula,
+    );
+    scope.postMessage({
+      ok: true,
+      stats: { contextRows: context.labels.length, contextPoses: context.poses, queryRows: query.length / KUMO_COLUMNS, tableMs, loadMs, runMs, memMB: wasmMB(), kumoOk: k.ok, formulaOk: f.ok, pairs: k.pairs },
+      probabilities,
+    } satisfies KumoResponse);
+  } catch (e) {
+    scope.postMessage({ ok: false, error: e instanceof Error ? e.message : String(e), memMB: wasmMB() } satisfies KumoResponse);
+  }
+};

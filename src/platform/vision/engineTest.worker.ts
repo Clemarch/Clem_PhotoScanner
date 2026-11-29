@@ -3,7 +3,8 @@
 // C-RADIO dans un fil neuf), mémoire plafonnée à 1 Go comme le nouvel œil, fil fermé à la fin (mémoire rendue).
 // Aucune photo de l'utilisateur : un tableau et une image fabriqués par une formule, comparés au corrigé.
 
-import { BENCH_TABLE, benchImage, benchTable, contextMeans, cosineOf, prepareKumoTable, rankAgreement } from '../../engine';
+import { BENCH_TABLE, benchImage, benchTable, cosineOf, rankAgreement } from '../../engine';
+import { kumoEngine, loadKumo } from './kumoModel';
 import { ENGINE_TEST_SET, readModel } from '../storage/models';
 import { capSharedWasmMemory } from './eye';
 
@@ -77,71 +78,17 @@ async function engine(): Promise<{ ort: Ort; options: import('onnxruntime-web/wa
   return { ort, options: { executionProviders: ['wasm'], graphOptimizationLevel: 'all' } };
 }
 
-/** Kumo découpé en 11 étapes (docs/jalon-9.md) : paquets de 64 lignes (taille fixe : les poids en 8 bits
- *  « dynamiques » donnent des résultats qui dépendent de la taille du paquet), 16 colonnes à la fois. */
+/** Kumo (moteur partagé avec Kumo en coulisse, `kumoModel.ts`) sur le tableau d'essai. */
 async function kumo(base: string): Promise<KumoResult> {
-  const { ort, options } = await engine();
-  const K = 4;
-  const D = 128;
-  const CH = 64;
-  const CC = 16;
-  const C = BENCH_TABLE.columns;
-  const T = K + C;
+  const ort = await kumoEngine();
   const ref = await reference(base);
   const t0 = performance.now();
-  const names = ['embed', 'addy', 'head', 'induce0', 'induce1', 'induce2', 'induce3', 'layerh0', 'layerh1', 'layerh2', 'layerh3'];
-  const S: Record<string, Session> = {};
+  const model = await loadKumo(ort, (stage) => file(base, `kumo/kumo_${stage}.onnx`), step);
   try {
-    for (const n of names) {
-      step(`Kumo : chargement (${Object.keys(S).length + 1}/${names.length})`);
-      S[n] = await ort.InferenceSession.create(await file(base, `essai/kumo_${n}.onnx`), options);
-    }
     const loadMs = performance.now() - t0;
     const t1 = performance.now();
     const table = benchTable();
-    const Rt = BENCH_TABLE.contextRows;
-    const Rq = BENCH_TABLE.queryRows;
-    const R = Rt + Rq;
-    const x = prepareKumoTable(table.context, table.query, C);
-    const im = contextMeans(x, Rt, C);
-    const F = (data: Float32Array, dims: number[]) => new ort.Tensor('float32', data, dims);
-    const out0 = (s: Session, o: Record<string, import('onnxruntime-web/wasm').Tensor>) => o[s.outputNames[0]!]!.data as Float32Array;
-    const yOf = (from: number, n: number) => new ort.Tensor('int64', BigInt64Array.from({ length: n }, (_, k) => BigInt(table.labels[from + k]!)), [n]);
-    step('Kumo : lecture du tableau');
-    let st = new Float32Array(R * T * D);
-    for (let i = 0; i < R; i += CH) {
-      const r = Math.min(CH, R - i);
-      st.set(out0(S.embed!, await S.embed!.run({ x: F(x.subarray(i * C, (i + r) * C), [r, C]), impute_mean: F(im, [1, C]) })), i * T * D);
-    }
-    for (let i = 0; i < Rt; i += CH) {
-      const r = Math.min(CH, Rt - i);
-      st.set(out0(S.addy!, await S.addy!.run({ st: F(st.slice(i * T * D, (i + r) * T * D), [r, T, D]), y: yOf(i, r) })), i * T * D);
-    }
-    for (let l = 0; l < 4; l++) {
-      step(`Kumo : réflexion ${l + 1}/4`);
-      const ctxT = new Float32Array(C * Rt * D);
-      for (let r = 0; r < Rt; r++)
-        for (let c = 0; c < C; c++) ctxT.set(st.subarray((r * T + K + c) * D, (r * T + K + c + 1) * D), (c * Rt + r) * D);
-      const induce = S[`induce${l}`]!;
-      const H = new Float32Array(C * 128 * D);
-      for (let c = 0, off = 0; c < C; c += CC) {
-        const cc = Math.min(CC, C - c);
-        const h = out0(induce, await induce.run({ ctxt: F(ctxT.subarray(c * Rt * D, (c + cc) * Rt * D), [cc, Rt, D]) }));
-        H.set(h, off);
-        off += h.length;
-      }
-      const layer = S[`layerh${l}`]!;
-      const width = l === 3 ? K * D : T * D;
-      const next = new Float32Array(R * width);
-      for (let i = 0; i < R; i += CH) {
-        const r = Math.min(CH, R - i);
-        next.set(out0(layer, await layer.run({ st: F(st.subarray(i * T * D, (i + r) * T * D), [r, T, D]), h: F(H, [C, 128, D]) })), i * width);
-      }
-      st = next;
-    }
-    step('Kumo : verdict');
-    const lo = out0(S.head!, await S.head!.run({ rows: F(st, [R, K * D]), y: yOf(0, Rt) }));
-    const probs = Array.from({ length: Rq }, (_, q) => 1 / (1 + Math.exp(lo[q * 10]! - lo[q * 10 + 1]!)));
+    const probs = Array.from(await model.predict(table.context, table.labels, table.query, step));
     const runMs = performance.now() - t1;
     let maxDiff = 0;
     let right = 0;
@@ -149,9 +96,9 @@ async function kumo(base: string): Promise<KumoResult> {
       maxDiff = Math.max(maxDiff, Math.abs(p - ref.kumo[q]!));
       if ((p > 0.5 ? 1 : 0) === table.queryLabels[q]) right++;
     });
-    return { loadMs, runMs, agreement: rankAgreement(probs, ref.kumo), accuracy: right / Rq, maxDiff, memMB: wasmMB() };
+    return { loadMs, runMs, agreement: rankAgreement(probs, ref.kumo), accuracy: right / BENCH_TABLE.queryRows, maxDiff, memMB: wasmMB() };
   } finally {
-    for (const s of Object.values(S)) await s.release();
+    await model.release();
   }
 }
 

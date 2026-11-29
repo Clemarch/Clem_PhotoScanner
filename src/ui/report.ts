@@ -1,3 +1,4 @@
+import { kumoLine, readKumoOutcome } from '../platform/vision/kumoRunner';
 import { describeEngineTest, readEngineTest } from '../platform/vision/engineTest';
 import type { Session } from './session';
 import { accuracy, calibrate, type ShadowComparison, type PoseValidation, asideKind, config, evaluateDay, embeddingSimilarity, mainFaces, photoKey, signatureDistance, type ChoiceRecord, type DayAnalysis, type Decision, type LearnedWeights, type PhotoScore, type SceneType, type Agreement } from '../engine';
@@ -163,6 +164,7 @@ export function buildReport(
     agreementLine(evaluateDay(day, records)),
     eclairLine(validations, session.id, excluded),
     shadowLine(shadow),
+    kumoLine(readKumoOutcome(), session.id),
     ...(() => {
       const test = readEngineTest();
       return test ? describeEngineTest(test).map((l) => `Essai des nouveaux moteurs : ${l}`) : [];

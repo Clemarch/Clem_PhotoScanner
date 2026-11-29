@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { FEATURE_NAMES, KUMO_COLUMNS, kumoAbsolute, kumoContextPoses, kumoContextTable, kumoPoseRows, pairAccuracy, principalAxes, type KumoPhoto, type PoseValidation } from '../../src/engine';
+
+const photo = (key: string, base: number, extra: Partial<KumoPhoto> = {}): KumoPhoto => ({
+  key,
+  baseScore: base,
+  features: Object.fromEntries(FEATURE_NAMES.map((n, i) => [n, (i % 7) / 10])) as KumoPhoto['features'],
+  ...extra,
+});
+
+const validation = (id: string, sessionId: string, keys: string[], kept: string[], at = 0): PoseValidation =>
+  ({ id, sessionId, keys, kept, proposed: kept, at, ms: 5000 }) as unknown as PoseValidation;
+
+describe('Kumo : tableau de 159 colonnes (point 79)', () => {
+  it('159 colonnes : 78 mesures relatives, 78 absolues, 3 repères', () => {
+    expect(KUMO_COLUMNS).toBe(159);
+    const a = kumoAbsolute(photo('a', 0.7), null);
+    expect(a).toHaveLength(78);
+    expect(a[0]).toBeCloseTo(0.7);
+    // Sans émotions : cases vides (Kumo les complète) ; sans visage regardé : traits à 0 ; sans empreinte : vides.
+    expect(Number.isNaN(a[1 + FEATURE_NAMES.length]!)).toBe(true);
+    expect(a[1 + FEATURE_NAMES.length + 6]).toBe(0);
+    expect(Number.isNaN(a[77]!)).toBe(true);
+  });
+
+  it('relatif à la pose : écart à la moyenne, écart à la meilleure, rang, taille', () => {
+    const rows = kumoPoseRows([photo('a', 0.6), photo('b', 0.8), photo('c', 0.7)], null);
+    expect(rows).toHaveLength(3 * 159);
+    const at = (r: number, c: number) => rows[r * 159 + c]!;
+    expect(at(0, 0)).toBeCloseTo(-0.1); // 0,6 − moyenne 0,7
+    expect(at(0, 78)).toBeCloseTo(0.6);
+    expect(at(0, 156)).toBeCloseTo(-0.2); // écart à la meilleure
+    expect(at(1, 157)).toBe(0); // la meilleure : rang 0
+    expect(at(0, 157)).toBe(1); // la moins bonne : rang 1
+    expect(at(2, 158)).toBe(3);
+  });
+
+  it('axes principaux : retrouve la direction dominante', () => {
+    const rows = Array.from({ length: 200 }, (_, i) => {
+      const t = Math.sin(i) * 5;
+      const u = Math.cos(i * 1.7);
+      return Float64Array.from([t, t, u, 0]);
+    });
+    const [first] = principalAxes(rows, 2);
+    expect(Math.abs(first![0]!)).toBeCloseTo(Math.SQRT1_2, 2);
+    expect(Math.abs(first![1]!)).toBeCloseTo(Math.SQRT1_2, 2);
+    expect(Math.abs(first![2]!)).toBeLessThan(0.05);
+  });
+
+  it('contexte : dernière validation par pose, séance jugée écartée, plafond de lignes', () => {
+    const byKey = new Map(['a', 'b', 'c', 'd', 'e', 'f'].map((k, i) => [k, photo(k, i / 10)]));
+    const vals = [
+      validation('p1', 's1', ['a', 'b'], ['a'], 1),
+      validation('p1', 's1', ['a', 'b'], ['b'], 2),
+      validation('p2', 's2', ['c', 'd'], ['d'], 3),
+      validation('p3', 's3', ['e', 'f'], ['e'], 4),
+    ];
+    const poses = kumoContextPoses(vals, byKey, new Set(), 's3');
+    expect(poses.map((p) => p.sessionId).sort()).toEqual(['s1', 's2']);
+    expect([...poses.find((p) => p.sessionId === 's1')!.kept]).toEqual(['b']);
+    const table = kumoContextTable(poses, byKey, null, 2);
+    // Plafond de 2 photos : seule la pose la plus récente (p2).
+    expect(table.labels).toEqual(Int32Array.from([0, 1]));
+    expect(table.rows).toHaveLength(2 * 159);
+  });
+
+  it('justesse sur les paires (égalité = ½)', () => {
+    const poses = [{ sessionId: 's', at: 0, keys: ['a', 'b', 'c'], kept: new Set(['a']) }];
+    expect(pairAccuracy(poses, new Map([['a', 0.9], ['b', 0.1], ['c', 0.9]]))).toEqual({ ok: 1.5, pairs: 2 });
+  });
+});
