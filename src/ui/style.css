@@ -567,3 +567,7 @@ table.progres tr.hors td { color: var(--doux-2); }
 .eclair-photo.vignette-seule .eclair-etat { width: 24px; height: 24px; right: 6px; bottom: 6px; }
 .eclair-photo.vignette-seule .eclair-loupe { transform: scale(0.75); transform-origin: left bottom; }
 .eclair-photo.vignette-seule .eclair-presque { font-size: 10px; }
+
+/* Essai des nouveaux moteurs (point 78) */
+.liste-essai { margin: 8px 0; padding-left: 18px; }
+.liste-essai li { margin: 4px 0; }

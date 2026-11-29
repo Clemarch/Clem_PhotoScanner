@@ -25,6 +25,8 @@ export { accuracy, bucketOf, calibrate, isSure, mergeValidations, tooFast, unusa
 export { buildQueue, singlesLast, poseKey, poseMargin, type PoseTask } from './triage/queue';
 export { emotionSummary, eyeVector, rankScore, shadowCompare, trainRanker, type RankerModel, type ShadowComparison } from './learning/ranker';
 export { encodeBackup, decodeBackup, mergeChoices, BACKUP_FORMAT, BACKUP_VERSION, type BackupFile, type DecodedBackup, type PoseLink } from './learning/backup';
+export { prepareKumoTable, contextMeans } from './learning/kumoPrep';
+export { BENCH_TABLE, benchImage, benchTable, cosineOf, mulberry32, rankAgreement } from './learning/engineBench';
 export { labPairs, runLab, LAB_CANDIDATES, type LabCandidate, type LabCandidateResult, type LabPair, type LabResult } from './learning/lab';
 export { trainPairNet, type NetPair } from './learning/nn';
 export { contextIdeas, contextScores, contextStats, faceFeatures, faceIdeas, faceScores, faceStats, faceTraits, topIdeas, type ContextIdea } from './learning/context';

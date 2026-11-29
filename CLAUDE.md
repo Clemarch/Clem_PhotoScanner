@@ -132,3 +132,7 @@ Personnes de premier plan, rafales et changement d'objectif plus souples, « Rel
 Pose = sujet et angle (point 77) : posture qui varie = même pose, personne en plus ou en moins / selfie = autre pose,
 même photo reprise jusqu'à 24 h plus tard = même pose (d'un paquet à l'autre), plutôt large que des photos seules.
 Modèle restant proposé : objets plus fins.
+Jalon 9 (plan : `docs/jalon-9.md`) : un juge qui apprend (Kumo Tabular) et un œil plus puissant (C-RADIO). Étape 0 faite
+(point 78) : Réglages › « Essai des nouveaux moteurs », fichiers dans `public/models/onnx/essai/` (téléchargés à la
+demande, effaçables), fil `src/platform/vision/engineTest.worker.ts`, scripts de fabrication `tools/jalon9/`. L'app
+actuelle reste la référence jusqu'à la bascule, proposée à l'utilisateur seulement après preuve.

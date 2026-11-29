@@ -14,3 +14,20 @@ hsemotion_b0_va.onnx
   HSEmotion EfficientNet-B0, 8 émotions + valence + éveil (A. Savchenko), licence Apache-2.0
   (github.com/av-savchenko/face-emotion-recognition, models/affectnet_emotions/onnx/enet_b0_8_va_mtl.onnx).
   SHA-256 c43e056ad388d4a8dc911832b8291435b2af537f967e5870ebd731574ec7e812
+
+Essai des nouveaux moteurs (jalon 9, étape 0, depuis le 29/11), dossier essai/ : téléchargés seulement quand
+l'utilisateur lance l'essai dans Réglages, effaçables d'un geste. Fabriqués de mon côté (tools/jalon9/).
+
+essai/kumo_*.onnx (11 fichiers)
+  Kumo Tabular, taille « small » (NVIDIA, paquet structured-data-models 0.3.0), licence OpenMDW-1.1
+  (usage, modification et redistribution permis, y compris commerciaux, en conservant cette mention de licence).
+  Cœur du modèle découpé en étapes, poids compressés en 8 bits.
+
+essai/cradio_b256.onnx.part0 et .part1 (un seul modèle, coupé en deux)
+  C-RADIOv3-B (NVIDIA), avec son traducteur vers l'espace de SigLIP 2, image de 256 × 256, poids compressés en 8 bits.
+  Licence : NVIDIA Open Model License Agreement (usage commercial permis ; redistribution avec le texte de la licence).
+  Notice : « Licensed by NVIDIA Corporation under the NVIDIA Open Model License ».
+  Texte : https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/
+
+essai/reference.json
+  Réponses attendues sur le tableau et l'image d'essai (fabriqués par une formule, aucune photo).

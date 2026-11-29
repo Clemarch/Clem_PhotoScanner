@@ -1429,6 +1429,33 @@ Décisions (`config.poses`, `src/engine/grouping/poses.ts`, `src/engine/pipeline
   (`crossLinks` : la pose la plus récente rejoint la plus ancienne ; les liens faits à la main l'emportent). Mesuré
   sur 1127 photos de l'utilisateur : une seule paire concernée à plus de 5 min (coucher de soleil revu 94 min plus tard).
 
+### 78. Jalon 9, étape 0 : essai des nouveaux moteurs sur l'iPhone (29/11)
+
+Accord de l'utilisateur (29/11) : « c'est parti pour l'étape 0 », en gardant l'app actuelle utilisable jusqu'à la
+bascule. Plan et études de faisabilité : `docs/jalon-9.md`.
+
+- **Réglages › « Essai des nouveaux moteurs »** : bouton « Lancer l'essai ». Télécharge les fichiers d'essai (207 Mo,
+  une fois, dossier `public/models/onnx/essai/`, cache séparé `essai-moteurs-v1`, vérifiés par SHA-256, reprise),
+  puis fait tourner Kumo Tabular (juge) et C-RADIOv3-B (œil) sur un tableau et une image fabriqués par une formule
+  (`src/engine/learning/engineBench.ts`), comparés au corrigé calculé de mon côté (`reference.json`,
+  `tools/jalon9/`). Aucune photo de l'utilisateur ; rien ne change au tri.
+- **Un moteur par fil** (`src/platform/vision/engineTest.worker.ts`) : Kumo, puis C-RADIO dans un fil neuf ; mémoire
+  plafonnée à 1 Go comme le nouvel œil, mesurée ; fil fermé à la fin. Écran tenu allumé pendant l'essai.
+- **Un seul gros calcul à la fois** : bouton grisé pendant une analyse ou le nouvel œil ; une analyse lancée arrête
+  l'essai ; le nouvel œil ne démarre pas pendant l'essai (il repart avec le rattrapage des séances).
+- **Fermeture par iOS repérée** : une marque « en cours » est posée avant chaque moteur ; si elle est encore là à
+  l'ouverture suivante, le résultat indique « l'app s'est fermée pendant ce calcul (sans doute la mémoire) ».
+- **Résultat** : une ligne par moteur (calcul juste ou non, temps, mémoire), gardée sur l'iPhone, ajoutée au rapport,
+  bouton « Copier le résultat ». « Effacer les fichiers d'essai » rend les 207 Mo.
+- Kumo : préparation des colonnes écrite en TypeScript (`src/engine/learning/kumoPrep.ts`, la version simple, mesurée
+  aussi juste que la recette complète de NVIDIA). C-RADIO : fichier coupé en deux morceaux (GitHub refuse plus de
+  100 Mo), recollés dans le fil.
+- Mesuré dans Chromium (app construite, 1 fil) : Kumo calcul juste (accord 100 %), 41 s pour 888 lignes, 255 Mo ;
+  C-RADIO calcul juste (ressemblance 0,999), 1,4 s par image, 530 Mo. Reste à mesurer : Safari sur l'iPhone.
+- Licences : `public/models/onnx/LICENCES.txt` (OpenMDW-1.1 pour Kumo, NVIDIA Open Model License + notice pour C-RADIO).
+- Suite (selon le résultat sur l'iPhone, avec l'accord de l'utilisateur) : étapes 1 à 4 de `docs/jalon-9.md`, dont la
+  place prévue dans l'app (section 6 de ce plan).
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.
