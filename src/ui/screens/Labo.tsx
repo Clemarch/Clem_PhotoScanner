@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { kumoLabView } from '../kumoLab';
+import { kumoLabView, type KumoLabView } from '../kumoLab';
 import { readKumoLab } from '../../platform/vision/kumoRunner';
 import { accuracy, FEATURE_NAMES, WHY_LABELS, WHY_REASONS, type ChoiceRecord, type LabResult, type LearnedWeights, type PoseLink, type PoseValidation } from '../../engine';
 import type { SessionSummary } from '../../platform/storage/sessionStore';
@@ -130,7 +130,20 @@ export function Labo({ validations, records, excluded, learned, seances, tasteEf
 
       <BarreOeil progress={eyeProgress} onLaunch={onLaunchEye} />
 
-      <h2 className="titre-groupe">Les prédictions s’améliorent-elles ?</h2>
+      {kumo && kumo.total > 0 && formula && (
+        <KumoCarte
+          view={kumo}
+          formula={formula.honest}
+          running={kumoLab.running}
+          error={kumoLab.error}
+          onCurve={() => {
+            setChosen('kumo');
+            document.getElementById('labo-courbe')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+        />
+      )}
+
+      <h2 className="titre-groupe" id="labo-courbe">Les prédictions s’améliorent-elles ?</h2>
       <section className="groupe">
         {!result && !error && <p className="note">Calcul en cours (quelques secondes)…</p>}
         {error && <p className="alerte">Calcul impossible : {error}</p>}
@@ -206,15 +219,6 @@ export function Labo({ validations, records, excluded, learned, seances, tasteEf
                 );
               })}
             </ul>
-            {kumo && !kumo.candidate && kumo.total > 0 && (
-              <p className="note">
-                Kumo : {kumoLab.running ? `calcul en arrière-plan, ${kumo.done} sur ${kumo.total} étapes (environ 40 s chacune, app ouverte)` : kumoLab.error ? `calcul interrompu (${kumoLab.error}) ; il reprendra de lui-même` : `${kumo.done} sur ${kumo.total} étapes calculées ; la suite viendra quand l’app sera au calme`}.
-              </p>
-            )}
-            {kumo?.candidate && kumo.fallbacks > 0 && (
-              <p className="note">Kumo : {plural(kumo.fallbacks, 'séance')} sans assez d’exemples, jugée(s) par la formule à sa place.</p>
-            )}
-            {kumo?.wins && <p className="note">Kumo bat nettement la formule. Rien ne change sans votre accord : je vous proposerai la bascule (étape 4).</p>}
             <p className="note">
               {result.winner
                 ? `« ${result.candidates.find((c) => c.id === result.winner)!.label} » bat nettement la formule : je vous proposerai de lui confier les décisions.`
@@ -436,5 +440,90 @@ function Courbe({
         )}
       </figcaption>
     </figure>
+  );
+}
+
+/**
+ * Kumo, le juge de NVIDIA en essai (jalon 9, étape 2, point 80) : progression bien visible pendant le calcul, puis son
+ * score face à la formule, en clair (29/11, utilisateur : « pour l'instant Kumo n'est pas vraiment lisible »).
+ */
+function KumoCarte({
+  view,
+  formula,
+  running,
+  error,
+  onCurve,
+}: {
+  view: KumoLabView;
+  formula: { right: number; total: number };
+  running: boolean;
+  error: string | null;
+  onCurve: () => void;
+}) {
+  const pctDone = view.total ? Math.round((view.done / view.total) * 100) : 0;
+  const minutes = Math.max(1, Math.round(((view.total - view.done) * 40) / 60));
+  const c = view.candidate;
+  const rate = (x: { right: number; total: number }) => (x.total ? x.right / x.total : 0);
+  const gain = c ? Math.round((rate(c.honest) - rate(formula)) * 1000) / 10 : 0;
+  return (
+    <section className="groupe kumo-carte">
+      <div className="kumo-titre">
+        <strong>Kumo, le nouveau juge</strong>
+        <span className="pastille-essai">en essai</span>
+      </div>
+      <p className="note">
+        Un juge de NVIDIA qui apprend vos choix d’un coup, sur tout ce que voient la formule et le nouvel œil. Il ne décide
+        rien : il est mesuré ici, séance par séance, avec ce qu’il a appris sur vos autres séances.
+      </p>
+      {!c && (
+        <>
+          <div className="kumo-progres-ligne">
+            <strong>{pctDone} %</strong>
+            <span>
+              {running
+                ? `calcul en cours · ${view.done} sur ${view.total} étapes · environ ${minutes} min`
+                : error
+                  ? `interrompu (${error}) · il reprendra de lui-même`
+                  : `en attente · ${view.done} sur ${view.total} étapes · il reprend quand l’analyse et le nouvel œil ont fini`}
+            </span>
+          </div>
+          <div className="barre barre-kumo" role="progressbar" aria-valuenow={pctDone} aria-valuemin={0} aria-valuemax={100}>
+            <div style={{ width: `${pctDone}%` }} />
+          </div>
+          <p className="note">Gardez l’app ouverte, écran allumé. Chaque séance calculée est gardée, même si l’app se ferme.</p>
+        </>
+      )}
+      {c && (
+        <>
+          <div className="kumo-duel">
+            <div>
+              <strong>{rate(c.honest) ? `${Math.round(rate(c.honest) * 100)} %` : '—'}</strong>
+              <span>Kumo</span>
+            </div>
+            <div>
+              <strong>{rate(formula) ? `${Math.round(rate(formula) * 100)} %` : '—'}</strong>
+              <span>formule actuelle</span>
+            </div>
+            <div>
+              <strong className={gain > 0 ? 'vert' : gain < 0 ? 'rouge' : ''}>{`${gain > 0 ? '+' : ''}${gain.toLocaleString('fr-FR')} pt`}</strong>
+              <span>d’écart</span>
+            </div>
+          </div>
+          <p className="note">
+            Part des paires (une photo gardée, une supprimée, même pose) où il met devant celle que vous avez gardée, sur{' '}
+            {c.honest.total} paires.{' '}
+            {view.wins
+              ? 'Il bat nettement la formule (au moins 3 points sur 300 paires) : je vous proposerai la bascule, rien ne change sans votre accord.'
+              : gain > 0
+                ? 'Il fait mieux, mais pas encore de 3 points : la formule reste aux commandes.'
+                : 'Il ne fait pas mieux que la formule pour l’instant : elle reste aux commandes.'}
+            {view.fallbacks > 0 ? ` ${view.fallbacks} séance(s) sans assez d’exemples : la formule y a servi à sa place.` : ''}
+          </p>
+          <button className="bouton discret" onClick={onCurve}>
+            Voir sa courbe séance par séance
+          </button>
+        </>
+      )}
+    </section>
   );
 }

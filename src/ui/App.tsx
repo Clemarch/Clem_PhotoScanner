@@ -360,6 +360,18 @@ export function App() {
     void setSessionClosed(session.id, true).then(refreshSeances);
   };
 
+  /** Referme une séance rouverte (29/11, utilisateur : « pouvoir refermer des séances anciennes rouvertes ») : rien
+   *  n'est envoyé à la suppression, la séance redevient « terminée » et sort de l'onglet Trier. */
+  const closeSaved = async (sessionId: string) => {
+    if (session?.id === sessionId) {
+      setClosed(true);
+      setTab('paquets');
+      window.scrollTo({ top: 0 });
+    }
+    await setSessionClosed(sessionId, true);
+    refreshSeances();
+  };
+
   const removeSaved = async (sessionId: string) => {
     await deleteSession(sessionId);
     refreshSeances();
@@ -739,13 +751,15 @@ export function App() {
       setKumoBusy(false);
       setKumoOutcome(outcome);
     });
-  }, [session, day, recordsLoaded, models, progress, eyeProgress, kumoReady]);
+  }, [session, day, recordsLoaded, models, progress, eyeProgress, kumoReady, kumoBusy]);
 
   // Kumo dans le Labo : quand plus rien ne tourne (Kumo de la séance compris), les séances qui manquent sont calculées
   // en arrière-plan (~40 s chacune) et gardées ; seules les nouvelles le sont la fois suivante.
   useEffect(() => {
     if (!recordsLoaded || !kumoReady || progress || eyeProgress || kumoBusy || analysing.current || eyeRun.current) return;
     if (engineTestRunning() || kumoRunning() || validations.length === 0) return;
+    // La séance ouverte d'abord (1 min) : le Labo (plusieurs minutes) passe après.
+    if (session && !closed && day && kumoDone.current !== session.id && !readKumoOutcome(session.id)) return;
     const key = `${validations.length}|${records.length}|${[...excluded].sort().join(',')}`;
     if (kumoLabKey.current === key) return;
     kumoLabKey.current = key;
@@ -759,7 +773,7 @@ export function App() {
         setKumoLab((k) => ({ ...k, running: false, error, done: error ? k.done : k.total, version: k.version + 1 }));
       },
     );
-  }, [recordsLoaded, kumoReady, progress, eyeProgress, kumoBusy, validations, records, excluded]);
+  }, [recordsLoaded, kumoReady, progress, eyeProgress, kumoBusy, validations, records, excluded, session, closed, day]);
 
   // Séance reprise ou rouverte (iOS a fermé l'app, mise à jour installée) : le nouvel œil s'était arrêté en route et
   // ne repartait jamais ; il reprend sur les aperçus gardés, pour les photos qui n'ont pas encore ses mesures (25/11).
@@ -1249,6 +1263,7 @@ export function App() {
       currentId={closed ? null : (session?.id ?? null)}
       onReopen={(id) => void reopen(id)}
       onDeleteSession={(id) => void removeSaved(id)}
+      onCloseSession={(id) => void closeSaved(id)}
       unseen={unseen}
       onFindUnseen={findUnseen}
       onReviewUnseen={(id) => void reviewUnseen(id)}
