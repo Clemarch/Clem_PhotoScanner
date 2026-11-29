@@ -83,6 +83,7 @@ import {
 } from '../platform/vision/sceneModels';
 import { BandeauMiseAJour } from './BandeauMiseAJour';
 import { createAnalyzer } from '../platform/worker/analyzer';
+import { engineTestRunning, stopEngineTest } from '../platform/vision/engineTest';
 import { EYE_RELEASE_WAIT_MS, runEyeInBackground, waitForRelease, type EyeRun } from '../platform/vision/eyeRunner';
 import { setBusy, watchForegroundUpdates } from '../platform/update';
 import { ensureModels, modelsState, type ModelsState } from '../platform/storage/models';
@@ -617,6 +618,8 @@ export function App() {
   const runEye = (sessionId: string, results: AnalyzeResult[], originals: Map<string, Blob>, meta: SavedSessionMeta, note: string | null = null, after?: () => void) => {
     // Jamais pendant une analyse : ses six moteurs et le nouvel œil ne doivent pas se disputer la mémoire (point 58).
     if (analysing.current) return;
+    // Pendant l'essai des nouveaux moteurs : pas de nouvel œil (il repartira avec le rattrapage des séances).
+    if (engineTestRunning()) return;
     eyeRun.current?.cancel();
     const byId = new Map(results.map((r) => [r.item.id, r]));
     // Photos réellement analysées seulement : RAW et vidéos sont mis de côté, jamais décodés ; captures non plus.
@@ -803,8 +806,10 @@ export function App() {
     setInterrupted(null);
     cancelRef.current = false;
     setProgress({ done: 0, total: files.length, name: '' });
-    // Mémoire iOS : le téléchargement des modèles du nouvel œil s'arrête pendant l'analyse, il reprend juste après.
+    // Une analyse passe avant l'essai des nouveaux moteurs (un seul gros calcul à la fois).
+    stopEngineTest();
     analysing.current = true;
+    // Mémoire iOS : le téléchargement des modèles du nouvel œil s'arrête pendant l'analyse, il reprend juste après.
     if (modelsDownload.current) {
       modelsDownload.current.abort();
       modelsDownload.current = null;
@@ -1161,6 +1166,7 @@ export function App() {
       shadow={shadow}
       models={models}
       onRetryModels={retryModels}
+      heavyBusy={progress !== null || eyeProgress !== null}
       seances={seances}
       currentId={closed ? null : (session?.id ?? null)}
       onReopen={(id) => void reopen(id)}

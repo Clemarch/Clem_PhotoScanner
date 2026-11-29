@@ -13,6 +13,7 @@ import { useScrolled } from '../useScrolled';
 import { justesse, pct } from '../justesse';
 import { Seances } from '../Seances';
 import { EtatModeles } from '../EtatModeles';
+import { EssaiMoteurs } from '../EssaiMoteurs';
 import type { ModelsState } from '../../platform/storage/models';
 import type { SessionSummary } from '../../platform/storage/sessionStore';
 import { APP_VERSION } from '../version';
@@ -36,6 +37,8 @@ interface Props {
   /** Modèles du nouvel œil : état du téléchargement, et « Réessayer » s'il a échoué. */
   models: ModelsState | null;
   onRetryModels: () => void;
+  /** Analyse ou nouvel œil en cours : l'essai des nouveaux moteurs attend. */
+  heavyBusy: boolean;
   seances: SessionSummary[];
   currentId: string | null;
   onReopen: (sessionId: string) => void;
@@ -51,7 +54,7 @@ interface Props {
 }
 
 /** Réglages : sauvegarde des goûts, séances, raccourci, rapports, diagnostic et effacement (caché). */
-export function Reglages({ session, day, records, learned, reports, onRestore, onForget, validations, excluded, onToggleCounted, shadow, models, onRetryModels, seances, currentId, onReopen, onDeleteSession, onClose, onLabo, unseen, onFindUnseen, onReviewUnseen }: Props) {
+export function Reglages({ session, day, records, learned, reports, onRestore, onForget, validations, excluded, onToggleCounted, shadow, models, onRetryModels, heavyBusy, seances, currentId, onReopen, onDeleteSession, onClose, onLabo, unseen, onFindUnseen, onReviewUnseen }: Props) {
   const scrolled = useScrolled();
   return (
     <main className={`page${onClose ? ' par-dessus' : ''}`}>
@@ -86,6 +89,9 @@ export function Reglages({ session, day, records, learned, reports, onRestore, o
       {session && day && <RapportEtDiagnostic session={session} day={day} records={records} learned={learned} validations={validations} excluded={excluded} shadow={shadow} />}
       {!session && <h2 className="titre-groupe">Envoyer à Claude</h2>}
       <RapportsEnregistres reports={reports} />
+
+      <h2 className="titre-groupe">Essai des nouveaux moteurs</h2>
+      <EssaiMoteurs busy={heavyBusy} />
 
       <details className="groupe repli avance">
         <summary>

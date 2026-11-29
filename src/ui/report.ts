@@ -1,3 +1,4 @@
+import { describeEngineTest, readEngineTest } from '../platform/vision/engineTest';
 import type { Session } from './session';
 import { accuracy, calibrate, type ShadowComparison, type PoseValidation, asideKind, config, evaluateDay, embeddingSimilarity, mainFaces, photoKey, signatureDistance, type ChoiceRecord, type DayAnalysis, type Decision, type LearnedWeights, type PhotoScore, type SceneType, type Agreement } from '../engine';
 import { choiceStorage } from '../platform/storage/choices';
@@ -162,6 +163,10 @@ export function buildReport(
     agreementLine(evaluateDay(day, records)),
     eclairLine(validations, session.id, excluded),
     shadowLine(shadow),
+    ...(() => {
+      const test = readEngineTest();
+      return test ? describeEngineTest(test).map((l) => `Essai des nouveaux moteurs : ${l}`) : [];
+    })(),
     `Nouvel œil (en coulisse) : ${(() => {
       // Chargé si au moins une photo est passée par lui ; une erreur en cours d'analyse n'est pas un échec de chargement.
       const ms = session.results.flatMap((r) => (r.diagnostic.eyeMs === undefined ? [] : [r.diagnostic.eyeMs]));
