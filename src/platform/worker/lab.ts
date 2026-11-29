@@ -10,8 +10,11 @@ export function runLabInBackground(validations: PoseValidation[], records: Choic
     try {
       worker = new Worker(new URL('./lab.worker.ts', import.meta.url), { type: 'module' });
     } catch {
-      import('../../engine/learning/lab')
-        .then(({ labPairs, runLab }) => resolve(runLab(labPairs(validations, records, excluded))))
+      Promise.all([import('../../engine/learning/lab'), import('../../engine/learning/context'), import('../../engine/learning/vocabRadio.generated')])
+        .then(([{ labPairs, runLab }, { setRadioVocab }, { VOCAB_RADIO }]) => {
+          setRadioVocab(VOCAB_RADIO);
+          resolve(runLab(labPairs(validations, records, excluded)));
+        })
         .catch((e: unknown) => reject(e instanceof Error ? e : new Error(String(e))));
       return;
     }

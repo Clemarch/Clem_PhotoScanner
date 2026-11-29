@@ -144,3 +144,6 @@ gardés par empreinte, `src/ui/kumoLab.ts`) ; calcul en arrière-plan ; une séa
 d'exemples s'ajoute (~40 s par séance et par mode).
 Étape 3, première partie (point 81) : C-RADIO en coulisse sur les aperçus des photos de vos choix (`cradio.worker.ts`,
 `ChoiceRecord.rclip`), candidat « C-RADIO seul » et témoin caché « oeil-radio » dans le Labo, fichiers `public/models/onnx/cradio/`.
+Étape 3, suite (point 82) : audit de C-RADIO (pas mieux que l'œil actuel), paires « doublon d'une gardée » écartées du Labo
+(`src/engine/learning/twins.ts`), candidat « Formule + contexte (C-RADIO) » (vocabulaire `vocabRadio.generated.ts`, fabriqué
+par `tools/vocab/build_radio.py`, chargé seulement par le fil du Labo). Aucune bascule.

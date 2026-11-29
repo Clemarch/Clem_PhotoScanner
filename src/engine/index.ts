@@ -27,8 +27,9 @@ export { emotionSummary, eyeVector, rankScore, shadowCompare, trainRanker, type 
 export { encodeBackup, decodeBackup, mergeChoices, BACKUP_FORMAT, BACKUP_VERSION, type BackupFile, type DecodedBackup, type PoseLink } from './learning/backup';
 export { prepareKumoTable, contextMeans } from './learning/kumoPrep';
 export { BENCH_TABLE, benchImage, benchTable, cosineOf, mulberry32, rankAgreement } from './learning/engineBench';
-export { labPairs, runLab, LAB_CANDIDATES, type LabCandidate, type LabCandidateResult, type LabPair, type LabResult } from './learning/lab';
+export { pairId, redundantPairs } from './learning/twins';
+export { labPairs, runLab, LAB_CANDIDATES, WITNESSES, type LabCandidate, type LabCandidateResult, type LabPair, type LabResult } from './learning/lab';
 export { trainPairNet, type NetPair } from './learning/nn';
-export { contextIdeas, contextScores, contextStats, faceFeatures, faceIdeas, faceScores, faceStats, faceTraits, topIdeas, type ContextIdea } from './learning/context';
+export { contextIdeas, contextScores, contextStats, radioContextScores, setRadioVocab, faceFeatures, faceIdeas, faceScores, faceStats, faceTraits, topIdeas, type ContextIdea } from './learning/context';
 export { measureMotion, offAxisDeg, type Motion } from './analysis/motion';
 export { KUMO_COLUMNS, kumoAbsolute, kumoBasis, kumoContextPoses, kumoContextTable, kumoLabJobs, kumoPoseRows, pairAccuracy, principalAxes, strictPairs, type KumoBasis, type KumoContextPose, type KumoLabJob, type KumoPhoto } from './learning/kumoTable';

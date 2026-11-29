@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEATURE_NAMES, KUMO_COLUMNS, kumoAbsolute, kumoLabJobs, strictPairs, kumoContextPoses, kumoContextTable, kumoPoseRows, pairAccuracy, principalAxes, type KumoPhoto, type PoseValidation } from '../../src/engine';
+import { FEATURE_NAMES, KUMO_COLUMNS, kumoAbsolute, kumoLabJobs, strictPairs, kumoContextPoses, kumoContextTable, kumoPoseRows, pairAccuracy, principalAxes, pairId, type KumoPhoto, type PoseValidation } from '../../src/engine';
 
 const photo = (key: string, base: number, extra: Partial<KumoPhoto> = {}): KumoPhoto => ({
   key,
@@ -72,6 +72,10 @@ describe('Kumo : tableau de 159 colonnes (point 79)', () => {
   it('Labo : égalité comptée fausse ; séances dans l’ordre, photos partagées écartées, « avant » seulement pour la courbe', () => {
     const poses = [{ sessionId: 's', at: 0, keys: ['a', 'b'], kept: new Set(['a']) }];
     expect(strictPairs(poses, new Map([['a', 0.5], ['b', 0.5]]))).toEqual({ right: 0, total: 1 });
+    // Paire « doublon d'une gardée » (point 82) : jamais comptée.
+    const skipped = [{ sessionId: 's', at: 0, keys: ['a', 'b', 'c'], kept: new Set(['a', 'c']), skip: new Set([pairId('c', 'b')]) }];
+    expect(strictPairs(skipped, new Map([['a', 0.9], ['b', 0.5], ['c', 0.1]]))).toEqual({ right: 1, total: 1 });
+    expect(pairAccuracy(skipped, new Map([['a', 0.9], ['b', 0.5], ['c', 0.1]]))).toEqual({ ok: 1, pairs: 1 });
     const byKey = new Map(['a', 'b', 'c', 'd', 'e', 'f'].map((k, i) => [k, photo(k, i / 10)]));
     const vals = [
       validation('p1', 's1', ['a', 'b'], ['a'], 1),

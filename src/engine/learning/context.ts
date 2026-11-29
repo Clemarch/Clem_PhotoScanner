@@ -58,6 +58,59 @@ export function contextScores(r: Pick<ChoiceRecord, 'key' | 'clip'>): Float32Arr
   return out;
 }
 
+const radioCache = new Map<string, Float32Array | null>();
+
+let radioVocab: readonly (readonly [id: string, vector: string])[] | null = null;
+/**
+ * Vocabulaire de C-RADIO (`vocabRadio.generated.ts`, 375 Ko) : donné par le fil du Labo, seul à s'en servir, pour que
+ * l'écran principal ne l'embarque pas. Sans lui, les idées de C-RADIO restent vides (le candidat est la formule).
+ */
+export function setRadioVocab(vocab: readonly (readonly [id: string, vector: string])[]): void {
+  radioVocab = vocab;
+  radioDirs = null;
+  radioCache.clear();
+}
+
+let radioDirs: Float32Array[] | null = null;
+/** Directions du texte pour C-RADIO (grand SigLIP 2, point 82), dans l'ordre des idées de `VOCAB`. */
+function radioDirections(): Float32Array[] | null {
+  if (!radioVocab) return null;
+  if (!radioDirs) {
+    const byId = new Map(radioVocab.map(([id, v]) => [id, v]));
+    radioDirs = VOCAB.map(([id]) => {
+      const raw = decodeEmbedding(byId.get(id));
+      if (!raw) throw new Error(`idée ${id} absente du vocabulaire de C-RADIO : relancer tools/vocab/build_radio.py`);
+      const n = Math.hypot(...raw) || 1;
+      return Float32Array.from(raw, (x) => x / n);
+    });
+  }
+  return radioDirs;
+}
+
+/** Comme `contextScores`, avec l'empreinte de C-RADIO (point 82) ; null si C-RADIO n'a pas encore vu la photo (ou sans vocabulaire). */
+export function radioContextScores(r: Pick<ChoiceRecord, 'key' | 'rclip'>): Float32Array | null {
+  const cacheKey = `${r.key}|${r.rclip?.length ?? 0}|${r.rclip?.slice(0, 16) ?? ''}`;
+  const hit = radioCache.get(cacheKey);
+  if (hit !== undefined) return hit;
+  const dirs = radioDirections();
+  if (!dirs) return null;
+  const emb = decodeEmbedding(r.rclip);
+  let out: Float32Array | null = null;
+  if (emb && emb.length === config.ranker.radioDims) {
+    const n = Math.hypot(...emb) || 1;
+    out = new Float32Array(dirs.length);
+    for (let j = 0; j < dirs.length; j++) {
+      const d = dirs[j]!;
+      let s = 0;
+      for (let i = 0; i < emb.length; i++) s += emb[i]! * d[i]!;
+      out[j] = s / n;
+    }
+  }
+  if (radioCache.size > 20000) radioCache.clear();
+  radioCache.set(cacheKey, out);
+  return out;
+}
+
 /** Idées retenues pour classer les photos d'une même pose (`config.context.families`). */
 export function rankingIdeas(): number[] {
   const keep = new Set<string>(config.context.families);
@@ -68,13 +121,16 @@ export function rankingIdeas(): number[] {
  * Moyenne et écart de chaque idée sur des photos : les scores bruts n'ont pas la même échelle d'une idée à l'autre.
  * Calculés sur les photos d'apprentissage seulement (rien n'est appris sur la séance testée).
  */
-export function contextStats(records: Iterable<Pick<ChoiceRecord, 'key' | 'clip'>>): { mean: Float32Array; sd: Float32Array } | null {
+export function contextStats<R extends Pick<ChoiceRecord, 'key' | 'clip'>>(
+  records: Iterable<R>,
+  score: (r: R) => Float32Array | null = contextScores,
+): { mean: Float32Array; sd: Float32Array } | null {
   const n = VOCAB.length;
   const sum = new Float64Array(n);
   const sq = new Float64Array(n);
   let count = 0;
   for (const r of records) {
-    const s = contextScores(r);
+    const s = score(r);
     if (!s) continue;
     count++;
     for (let j = 0; j < n; j++) {

@@ -1543,6 +1543,37 @@ Accord de l'utilisateur (29/11, « si c'est bon pour toi alors on continue »).
 - Reste (étape 3, suite) : vocabulaire de contexte recalculé avec le grand SigLIP 2, colonnes C-RADIO dans Kumo (nouvel
   export), C-RADIO sur les nouvelles séances juste après le nouvel œil.
 
+### 82. Jalon 9, étape 3 (suite) : audit de C-RADIO, paires « doublon d'une gardée », contexte lu par C-RADIO (30/11)
+
+Demande de l'utilisateur (30/11) : « j'ai du mal à croire qu'il soit moins performant. Est-ce qu'il a été testé dans les
+bonnes manières ? » ; dans une pose, il garde la meilleure de deux photos quasi identiques, plus une autre moins bien
+notée pour ce qu'elle a de différent (geste, arrière-plan). Puis : « avance en autonomie ».
+- **Audit** (sauvegarde du 30/11, 2 séances hors statistiques écartées, 225 poses, 682 paires ; calcul fait de mon
+  côté avec le code même de l'app) :
+  - 60 % des paires opposent deux photos quasi identiques (ressemblance SigLIP 2 ≥ 0,95) ; 127 paires comparent une
+    photo supprimée parce qu'elle doublait une gardée à l'autre photo gardée : l'app y était jugée sur une question que
+    l'utilisateur ne s'était pas posée.
+  - Mesure en deux questions (jumelles / photos différentes) : les classements changent selon le seuil choisi (0,93,
+    0,95, 0,97) ; elle n'est donc pas assez solide pour le Labo. Seule conclusion stable : aucun candidat ne gagne
+    3 points ; « Formule + contexte » +1,6 à +2,6, « Formule + nouvel œil » +1,3.
+  - C-RADIO (image entière) : 57 à 61 %, 4 à 5 points sous la formule, quel que soit le découpage ; avec les mêmes idées
+    lues dans l'image (vocabulaire recalculé avec le grand SigLIP 2), il fait jeu égal avec l'œil actuel (65,0 % contre
+    65,3 %), sans le dépasser.
+  - Mon premier audit (Python) n'avait pas remis les critères à leur échelle (×1000) : ses chiffres « appris » étaient
+    faux ; ceux du Labo, eux, étaient justes. Refait avec le code de l'app.
+  - Codage 8 bits des empreintes vérifié sur des images d'essai quasi identiques (décalées, éclaircies, recadrées) :
+    96 % de leur différence est conservée ; il n'explique pas la difficulté à départager des jumelles.
+- **Labo, justesse du nouvel œil (rapport) et Kumo du Labo** : les paires « doublon d'une gardée » sont écartées de la
+  mesure et de l'apprentissage (`src/engine/learning/twins.ts`, `config.lab.twinCosine` = 0,95). La jumelle supprimée
+  reste comparée à sa gardée. Kumo du Labo recalculé une fois (empreinte « v2 » ; ~40 s par séance et par mode).
+  Sur la sauvegarde : 626 paires, formule 64,2 %, meilleurs candidats 65,8 % ; pas de vainqueur.
+- **Candidat « Formule + contexte (C-RADIO) »** et son témoin caché « Formule + contexte (mêmes photos que C-RADIO) » ;
+  vocabulaire `src/engine/learning/vocabRadio.generated.ts` (375 Ko) fabriqué par `tools/vocab/build_radio.py`, chargé
+  seulement par le fil du Labo (`setRadioVocab`) : l'écran principal ne grossit pas. La carte C-RADIO du Labo montre
+  les deux duels (image entière ; idées lues dans l'image).
+- **Pas de bascule** : ni C-RADIO ni Kumo ne remplissent la condition (+3 points sur 300 paires). C-RADIO continue en
+  coulisse pour que la mesure suive les nouvelles séances.
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.
