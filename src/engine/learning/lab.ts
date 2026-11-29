@@ -230,6 +230,48 @@ export const LAB_CANDIDATES: readonly LabCandidate[] = [
     },
   },
   {
+    id: 'oeil-radio',
+    label: 'Nouvel œil (mêmes photos que C-RADIO)',
+    description: 'Témoin de C-RADIO : l’œil actuel, sur les seules photos que C-RADIO a vues (comparaison à armes égales).',
+    train: (pairs) => {
+      const usable = sample(
+        pairs.flatMap((p) => {
+          const keep = p.keep.rclip ? eyeVector(p.keep) : null;
+          const drop = p.drop.rclip ? eyeVector(p.drop) : null;
+          return keep && drop ? [{ keep, drop }] : [];
+        }),
+        config.lab.maxTrainPairs,
+      );
+      const model = usable.length > 0 ? trainRanker(usable) : null;
+      // Photo pas encore regardée par l'œil, ou rien appris : la formule.
+      return (r) => {
+        const x = model && r.rclip ? eyeVector(r) : null;
+        return x ? rankScore(model!, x) : config.lab.formulaScale * r.baseScore;
+      };
+    },
+  },
+  {
+    id: 'radio',
+    label: 'C-RADIO seul',
+    description: 'Même apprentissage que « Nouvel œil seul », avec l’œil plus puissant de NVIDIA (C-RADIO) à la place de SigLIP 2 : en essai.',
+    train: (pairs) => {
+      const usable = sample(
+        pairs.flatMap((p) => {
+          const keep = eyeVector(p.keep, 'rclip');
+          const drop = eyeVector(p.drop, 'rclip');
+          return keep && drop ? [{ keep, drop }] : [];
+        }),
+        config.lab.maxTrainPairs,
+      );
+      const model = usable.length > 0 ? trainRanker(usable) : null;
+      // Photo pas encore regardée par l'œil, ou rien appris : la formule.
+      return (r) => {
+        const x = model ? eyeVector(r, 'rclip') : null;
+        return x ? rankScore(model!, x) : config.lab.formulaScale * r.baseScore;
+      };
+    },
+  },
+  {
     id: 'hybride',
     label: 'Formule + nouvel œil',
     description: 'La formule comme point de départ, corrigée par l’image entière et les émotions.',
@@ -329,7 +371,7 @@ export function runLab(pairs: readonly LabPair[], candidates: readonly LabCandid
   const formula = results.find((r) => r.id === 'formule');
   const rate = (s: Score) => (s.total ? s.right / s.total : 0);
   const best = results
-    .filter((r) => r.id !== 'formule')
+    .filter((r) => r.id !== 'formule' && r.id !== 'oeil-radio')
     .sort((a, b) => rate(b.honest) - rate(a.honest))[0];
   const winner =
     formula && best && best.honest.total >= config.lab.minPairs && rate(best.honest) - rate(formula.honest) >= config.lab.minGain ? best.id : null;

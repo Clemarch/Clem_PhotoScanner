@@ -45,6 +45,8 @@ type Row = [
   (number[] | null)?,
   /** Ajouté le 27/11 : empreintes des visages principaux recadrés (8 bits en base64). */
   (string[] | null)?,
+  /** Ajouté le 29/11 : empreinte C-RADIO (8 bits en base64), en essai. */
+  (string | null)?,
 ];
 
 export interface BackupFile {
@@ -89,6 +91,7 @@ export function encodeBackup(
       r.clip ?? null,
       r.emo ? r.emo.map((x) => Math.round(x * 1000)) : null,
       r.fclip?.length ? r.fclip : null,
+      r.rclip ?? null,
     ]),
     ...(validations.length ? { validations: validations.map((v) => ({ ...v, margin: Number.isFinite(v.margin) ? v.margin : -1 })) } : {}),
     ...(links.length ? { links: [...links] } : {}),
@@ -117,7 +120,7 @@ export function decodeBackup(data: unknown): DecodedBackup {
   let skipped = 0;
   for (const row of Array.isArray(file.choices) ? file.choices : []) {
     try {
-      const [key, packKey, keep, at, base, values, comment, v, embedding, implicit, viaPose, app, clip, emo, fclip] = row as Row;
+      const [key, packKey, keep, at, base, values, comment, v, embedding, implicit, viaPose, app, clip, emo, fclip, rclip] = row as Row;
       if (typeof key !== 'string' || typeof packKey !== 'string' || (keep !== 0 && keep !== 1) || typeof at !== 'number')
         throw new Error('ligne');
       const features: Partial<Features> = {};
@@ -141,6 +144,7 @@ export function decodeBackup(data: unknown): DecodedBackup {
         ...(typeof clip === 'string' && clip ? { clip } : {}),
         ...(Array.isArray(emo) && emo.length === 6 && emo.every((x) => typeof x === 'number') ? { emo: emo.map((x) => x / 1000) } : {}),
         ...(Array.isArray(fclip) && fclip.length > 0 && fclip.every((x) => typeof x === 'string' && x) ? { fclip } : {}),
+        ...(typeof rclip === 'string' && rclip ? { rclip } : {}),
       });
     } catch {
       skipped++;

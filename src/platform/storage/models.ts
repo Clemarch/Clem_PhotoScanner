@@ -49,6 +49,15 @@ const KUMO_FILES: readonly ModelFile[] = [
  */
 export const KUMO_SET: ModelSet = { cache: 'kumo-v1', family: 'kumo-', files: KUMO_FILES };
 
+/** C-RADIOv3-B (NVIDIA Open Model License), image de 256 × 256, en deux morceaux (GitHub refuse plus de 100 Mo). */
+const CRADIO_FILES: readonly ModelFile[] = [
+    { file: 'cradio/cradio_b256.onnx.part0', bytes: 75_000_000, sha256: 'f4e615307b4bc66f005102622320d6ec6edcd3027e70e6101a909f6e993fff2c' },
+    { file: 'cradio/cradio_b256.onnx.part1', bytes: 70_595_764, sha256: '3b80ac9fd1e72afd026add0e14d89a3b1c12d0d82ec3c1adb1a60dbf5b7332db' },
+];
+
+/** C-RADIO en coulisse (jalon 9, étape 3, point 81) : téléchargé après Kumo, dans son propre cache (146 Mo). */
+export const CRADIO_SET: ModelSet = { cache: 'cradio-v1', family: 'cradio-', files: CRADIO_FILES };
+
 /**
  * Essai des nouveaux moteurs (jalon 9, étape 0, point 78) : Kumo Tabular découpé en 11 étapes, C-RADIO en deux
  * morceaux (GitHub refuse les fichiers de plus de 100 Mo), et le corrigé. Téléchargés seulement quand l'utilisateur
@@ -59,9 +68,8 @@ export const ENGINE_TEST_SET: ModelSet = {
   family: 'essai-moteurs-',
   files: [
     ...KUMO_FILES,
+    ...CRADIO_FILES,
     { file: 'essai/reference.json', bytes: 12_551, sha256: 'b37d5d10ad4165eca60c9e993f9ec4cd92031420fa7668cde811e16b9eb798e2' },
-    { file: 'essai/cradio_b256.onnx.part0', bytes: 75_000_000, sha256: 'f4e615307b4bc66f005102622320d6ec6edcd3027e70e6101a909f6e993fff2c' },
-    { file: 'essai/cradio_b256.onnx.part1', bytes: 70_595_764, sha256: '3b80ac9fd1e72afd026add0e14d89a3b1c12d0d82ec3c1adb1a60dbf5b7332db' },
   ],
 };
 

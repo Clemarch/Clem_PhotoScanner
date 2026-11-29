@@ -23,6 +23,7 @@ import {
   measureFace,
   measureSegmentation,
   photoKey,
+  encodeEmbedding,
   sortChronologically,
   tooFast,
   type ChoiceRecord,
@@ -87,7 +88,8 @@ import { engineTestRunning, stopEngineTest } from '../platform/vision/engineTest
 import { kumoRunning, readKumoOutcome, runKumoInBackground, runKumoLab, stopKumo, type KumoOutcome } from '../platform/vision/kumoRunner';
 import { EYE_RELEASE_WAIT_MS, runEyeInBackground, waitForRelease, type EyeRun } from '../platform/vision/eyeRunner';
 import { setBusy, watchForegroundUpdates } from '../platform/update';
-import { ensureModels, KUMO_SET, modelsState, type ModelsState } from '../platform/storage/models';
+import { CRADIO_SET, ensureModels, KUMO_SET, modelsState, type ModelsState } from '../platform/storage/models';
+import { cradioRunning, runCradio, stopCradio, type CradioJob } from '../platform/vision/cradioRunner';
 import type { SavedSessionMeta } from '../platform/storage/sessionStore';
 import type { AnalyzeResult } from '../platform/image/types';
 import type { EyeProgress, Session } from './session';
@@ -207,6 +209,11 @@ export function App() {
   // Kumo dans le Labo (étape 2, point 80) : calcul en arrière-plan des séances qui manquent, une fois par état des choix.
   const [kumoLab, setKumoLab] = useState<{ done: number; total: number; running: boolean; error: string | null; version: number }>({ done: 0, total: 0, running: false, error: null, version: 0 });
   const kumoLabKey = useRef<string | null>(null);
+  // C-RADIO en coulisse (étape 3, point 81) : fichiers (après Kumo), rattrapage des photos de vos choix.
+  const [radioReady, setRadioReady] = useState(false);
+  const radioDownload = useRef<AbortController | null>(null);
+  const [radio, setRadio] = useState<{ done: number; total: number; running: boolean; error: string | null; msPerPhoto: number | null }>({ done: 0, total: 0, running: false, error: null, msPerPhoto: null });
+  const radioKey = useRef<string | null>(null);
   const downloadKumo = () => {
     if (kumoDownload.current || analysing.current) return;
     const controller = new AbortController();
@@ -221,6 +228,13 @@ export function App() {
   const pauseKumo = () => {
     kumoDownload.current?.abort();
     kumoDownload.current = null;
+    radioDownload.current?.abort();
+    radioDownload.current = null;
+    if (cradioRunning()) {
+      stopCradio();
+      radioKey.current = null;
+      setRadio((r) => ({ ...r, running: false }));
+    }
     if (kumoRunning()) {
       stopKumo();
       kumoDone.current = null;
@@ -738,7 +752,7 @@ export function App() {
   }, [models, progress, kumoReady]);
   useEffect(() => {
     if (!session || !day || !recordsLoaded || !kumoReady || progress || eyeProgress || analysing.current || eyeRun.current) return;
-    if (engineTestRunning() || kumoRunning()) return;
+    if (engineTestRunning() || kumoRunning() || cradioRunning()) return;
     // Une fois par séance : déjà calculé (ou l'app s'est fermée pendant le calcul : pas de nouvel essai en boucle).
     if (kumoDone.current === session.id || readKumoOutcome(session.id)) return;
     const poses = day.packs.flatMap((pack) =>
@@ -751,13 +765,13 @@ export function App() {
       setKumoBusy(false);
       setKumoOutcome(outcome);
     });
-  }, [session, day, recordsLoaded, models, progress, eyeProgress, kumoReady, kumoBusy]);
+  }, [session, day, recordsLoaded, models, progress, eyeProgress, kumoReady, kumoBusy, radio.running]);
 
   // Kumo dans le Labo : quand plus rien ne tourne (Kumo de la séance compris), les séances qui manquent sont calculées
   // en arrière-plan (~40 s chacune) et gardées ; seules les nouvelles le sont la fois suivante.
   useEffect(() => {
     if (!recordsLoaded || !kumoReady || progress || eyeProgress || kumoBusy || analysing.current || eyeRun.current) return;
-    if (engineTestRunning() || kumoRunning() || validations.length === 0) return;
+    if (engineTestRunning() || kumoRunning() || cradioRunning() || validations.length === 0) return;
     // La séance ouverte d'abord (1 min) : le Labo (plusieurs minutes) passe après.
     if (session && !closed && day && kumoDone.current !== session.id && !readKumoOutcome(session.id)) return;
     const key = `${validations.length}|${records.length}|${[...excluded].sort().join(',')}`;
@@ -773,7 +787,66 @@ export function App() {
         setKumoLab((k) => ({ ...k, running: false, error, done: error ? k.done : k.total, version: k.version + 1 }));
       },
     );
-  }, [recordsLoaded, kumoReady, progress, eyeProgress, kumoBusy, validations, records, excluded, session, closed, day]);
+  }, [recordsLoaded, kumoReady, progress, eyeProgress, kumoBusy, validations, records, excluded, session, closed, day, radio.running]);
+
+  // Fichiers de C-RADIO (146 Mo) : après ceux de Kumo, hors analyse.
+  useEffect(() => {
+    if (!kumoReady || progress || radioReady || radioDownload.current) return;
+    void modelsState(CRADIO_SET).then((state) => {
+      if (state.ready) return setRadioReady(true);
+      if (radioDownload.current || analysing.current) return;
+      const controller = new AbortController();
+      radioDownload.current = controller;
+      void ensureModels(() => {}, controller.signal, CRADIO_SET)
+        .then((st) => setRadioReady(st.ready))
+        .finally(() => {
+          if (radioDownload.current === controller) radioDownload.current = null;
+        });
+    });
+  }, [kumoReady, progress, radioReady]);
+
+  // C-RADIO regarde, en coulisse, les aperçus gardés des photos de vos choix qui n'ont pas encore son empreinte (une
+  // fois, ~2 s par photo ; chaque empreinte est gardée aussitôt). Quand plus rien d'autre ne tourne ; Kumo de la séance
+  // ouverte passe avant.
+  useEffect(() => {
+    if (!recordsLoaded || !radioReady || progress || eyeProgress || kumoBusy || analysing.current || eyeRun.current) return;
+    if (engineTestRunning() || kumoRunning() || cradioRunning()) return;
+    if (session && !closed && day && kumoReady && kumoDone.current !== session.id && !readKumoOutcome(session.id)) return;
+    const missing = new Set(records.filter((r) => !r.rclip).map((r) => r.key));
+    const key = `${missing.size}|${seances.length}`;
+    if (missing.size === 0 || radioKey.current === key) return;
+    radioKey.current = key;
+    void (async () => {
+      // Aperçus des séances gardées (les plus récentes d'abord), seulement pour les photos de vos choix.
+      const jobs: CradioJob[] = [];
+      for (const s of [...seances].sort((a, b) => Number(b.sessionId) - Number(a.sessionId))) {
+        const saved = await loadSessionById(s.sessionId);
+        for (const r of saved?.results ?? []) {
+          const k = photoKey(r.item);
+          if (r.preview && missing.has(k)) {
+            jobs.push({ key: k, image: r.preview });
+            missing.delete(k);
+          }
+        }
+      }
+      if (jobs.length === 0 || cradioRunning() || kumoRunning() || analysing.current) return;
+      setRadio({ done: 0, total: jobs.length, running: true, error: null, msPerPhoto: null });
+      runCradio(
+        jobs,
+        (k, vector, ms) => {
+          const rclip = encodeEmbedding(vector);
+          const existing = recordsRef.current.find((r) => r.key === k);
+          if (rclip && existing) {
+            const updated = { ...existing, rclip };
+            setRecords((list) => list.map((r) => (r.key === k ? { ...r, rclip } : r)));
+            void saveChoice(updated);
+          }
+          setRadio((st) => ({ ...st, done: st.done + 1, msPerPhoto: ms }));
+        },
+        (error) => setRadio((st) => ({ ...st, running: false, error })),
+      );
+    })();
+  }, [recordsLoaded, radioReady, progress, eyeProgress, kumoBusy, records, seances, session, closed, day, kumoReady]);
 
   // Séance reprise ou rouverte (iOS a fermé l'app, mise à jour installée) : le nouvel œil s'était arrêté en route et
   // ne repartait jamais ; il reprend sur les aperçus gardés, pour les photos qui n'ont pas encore ses mesures (25/11).
@@ -1285,6 +1358,7 @@ export function App() {
         eyeProgress={eyeProgress}
         onLaunchEye={launchEye}
         kumoLab={kumoLab}
+        radio={radio}
         onClose={() => {
           setLaboOpen(false);
           window.scrollTo({ top: 0 });

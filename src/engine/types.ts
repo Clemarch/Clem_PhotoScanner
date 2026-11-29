@@ -290,6 +290,9 @@ export interface ChoiceRecord {
   emo?: number[];
   /** Empreintes SigLIP 2 des visages principaux recadrés (8 bits, base64), les plus grands d'abord (point 63). */
   fclip?: string[];
+  /** C-RADIO (jalon 9, étape 3, point 81) : empreinte de l'image dans l'espace du grand SigLIP 2 (1152 valeurs, 8 bits,
+   *  base64), en essai. */
+  rclip?: string;
 }
 
 /** À augmenter quand le sens d'un critère change (pas quand on en ajoute un : il vaut alors 0,5 dans les anciens). */

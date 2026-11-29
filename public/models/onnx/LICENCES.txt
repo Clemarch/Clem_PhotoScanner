@@ -23,7 +23,7 @@ kumo/kumo_*.onnx (11 fichiers ; depuis le 29/11 au soir, aussi pour Kumo en coul
   (usage, modification et redistribution permis, y compris commerciaux, en conservant cette mention de licence).
   Cœur du modèle découpé en étapes, poids compressés en 8 bits.
 
-essai/cradio_b256.onnx.part0 et .part1 (un seul modèle, coupé en deux)
+cradio/cradio_b256.onnx.part0 et .part1 (un seul modèle, coupé en deux ; depuis le 29/11 au soir, aussi pour C-RADIO en coulisse)
   C-RADIOv3-B (NVIDIA), avec son traducteur vers l'espace de SigLIP 2, image de 256 × 256, poids compressés en 8 bits.
   Licence : NVIDIA Open Model License Agreement (usage commercial permis ; redistribution avec le texte de la licence).
   Notice : « Licensed by NVIDIA Corporation under the NVIDIA Open Model License ».
