@@ -37,6 +37,8 @@ export interface KumoRequest {
 export interface KumoStats {
   contextRows: number;
   contextPoses: number;
+  /** Poses d'autres séances écartées des exemples parce qu'elles contiennent des photos de cette séance. */
+  sharedPoses: number;
   queryRows: number;
   /** Préparation du tableau, chargement, calcul (ms). */
   tableMs: number;
@@ -62,7 +64,12 @@ scope.onmessage = async (event: MessageEvent<KumoRequest>) => {
     const t0 = performance.now();
     const byKey = new Map(records.map((r) => [r.key, r]));
     const basis = kumoBasis([...records, ...poses.flat()]);
-    const contextPoses = kumoContextPoses(validations, byKey, new Set(excluded), sessionId);
+    // Photos déjà triées dans une autre séance puis reprises ici (29/11, utilisateur : « des poses déjà traitées
+    // peuvent fausser les résultats ») : leurs poses sortent des exemples, sinon Kumo jugerait des photos dont il a
+    // déjà vu la réponse. Même règle que la mesure honnête faite sur ordinateur.
+    const judged = new Set(poses.flat().map((p) => p.key));
+    const allContext = kumoContextPoses(validations, byKey, new Set(excluded), sessionId);
+    const contextPoses = allContext.filter((p) => !p.keys.some((k) => judged.has(k)));
     const context = kumoContextTable(contextPoses, byKey, basis);
     if (context.labels.length < config.kumo.minContextRows) {
       scope.postMessage({ ok: false, skipped: true, error: `trop peu d'exemples (${context.labels.length} photos de poses validées)`, memMB: 0 } satisfies KumoResponse);
@@ -102,7 +109,7 @@ scope.onmessage = async (event: MessageEvent<KumoRequest>) => {
     );
     scope.postMessage({
       ok: true,
-      stats: { contextRows: context.labels.length, contextPoses: context.poses, queryRows: query.length / KUMO_COLUMNS, tableMs, loadMs, runMs, memMB: wasmMB(), kumoOk: k.ok, formulaOk: f.ok, pairs: k.pairs },
+      stats: { contextRows: context.labels.length, contextPoses: context.poses, sharedPoses: allContext.length - contextPoses.length, queryRows: query.length / KUMO_COLUMNS, tableMs, loadMs, runMs, memMB: wasmMB(), kumoOk: k.ok, formulaOk: f.ok, pairs: k.pairs },
       probabilities,
     } satisfies KumoResponse);
   } catch (e) {

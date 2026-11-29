@@ -202,8 +202,8 @@ export function App() {
   const [kumoReady, setKumoReady] = useState(false);
   const kumoDownload = useRef<AbortController | null>(null);
   const [kumoBusy, setKumoBusy] = useState(false);
-  const [kumoOutcome, setKumoOutcome] = useState<KumoOutcome | null>(() => readKumoOutcome());
-  const kumoDone = useRef<string | null>(kumoOutcome?.sessionId ?? null);
+  const [, setKumoOutcome] = useState<KumoOutcome | null>(null);
+  const kumoDone = useRef<string | null>(null);
   const downloadKumo = () => {
     if (kumoDownload.current || analysing.current) return;
     const controller = new AbortController();
@@ -722,7 +722,8 @@ export function App() {
   useEffect(() => {
     if (!session || !day || !recordsLoaded || !kumoReady || progress || eyeProgress || analysing.current || eyeRun.current) return;
     if (engineTestRunning() || kumoRunning()) return;
-    if (kumoDone.current === session.id) return;
+    // Une fois par séance : déjà calculé (ou l'app s'est fermée pendant le calcul : pas de nouvel essai en boucle).
+    if (kumoDone.current === session.id || readKumoOutcome(session.id)) return;
     const poses = day.packs.flatMap((pack) =>
       pack.poses.filter((p) => p.items.length >= 2).map((p) => p.items.flatMap((item) => kumoPhotoOf(item, pack) ?? [])).filter((p) => p.length >= 2),
     );

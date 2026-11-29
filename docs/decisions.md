@@ -1484,6 +1484,18 @@ Accord de l'utilisateur pour l'étape 1 (« Oui tu peux lancer l'étape 1 »).
   mémoire, et, si des poses de la séance sont déjà validées, Kumo face à la formule sur leurs paires. Le résultat
   (probabilité de chaque photo) est gardé pour l'étape 2 (Labo).
 
+### 79 bis. Kumo : photos déjà triées retirées des exemples, un résultat par séance (29/11)
+
+Remarque de l'utilisateur (29/11, 4 rapports) : « il est possible que se cachent des poses déjà traitées ». Vérifié :
+la séance jugée n'entrait jamais dans les exemples de Kumo, mais une photo triée dans une autre séance puis reprise
+(169 photos sur 200 dans une séance, 23 sur 122 dans une autre) y restait avec sa réponse : la mesure de la séance était
+flattée pour Kumo. La mesure faite sur ordinateur les retirait déjà ; l'app ne le faisait pas.
+- Les poses d'autres séances qui contiennent une photo de la séance jugée sortent des exemples ; le rapport dit combien.
+- Résultat gardé séance par séance (les 40 plus récentes) : chaque rapport montre la ligne de sa propre séance, ou
+  « pas encore calculé ». Les anciens résultats sont abandonnés et recalculés.
+- Premiers chiffres sur l'iPhone (avant la correction, 243 paires sur 3 séances) : Kumo 67,5 %, formule 70,3 % ;
+  trop peu de paires pour conclure (± 6 points). La mesure qui décide sera celle du Labo, séance par séance (étape 2).
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.

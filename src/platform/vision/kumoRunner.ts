@@ -16,32 +16,45 @@ export interface KumoOutcome {
   skipped?: boolean;
 }
 
-const RESULT_KEY = 'photo-triage.kumo';
+// v2 (29/11) : résultats gardés séance par séance ; les anciens (photos déjà triées restées dans les exemples) sont
+// abandonnés et recalculés.
+const RESULT_KEY = 'photo-triage.kumo.v2';
 const RUNNING_KEY = 'photo-triage.kumo.en-cours';
 const TIMEOUT_MS = 15 * 60_000;
+const KEEP = 40;
 
-export function readKumoOutcome(): KumoOutcome | null {
+function readAll(): Record<string, KumoOutcome> {
   try {
-    // Marque laissée par une page précédente seulement (pas par le calcul en cours).
-    const running = current ? null : localStorage.getItem(RUNNING_KEY);
-    if (running) {
-      localStorage.removeItem(RUNNING_KEY);
-      const crashed: KumoOutcome = { sessionId: running, at: Date.now(), error: "l'app s'est fermée pendant le calcul de Kumo (sans doute la mémoire de l'iPhone)" };
-      localStorage.setItem(RESULT_KEY, JSON.stringify(crashed));
-      return crashed;
-    }
-    return JSON.parse(localStorage.getItem(RESULT_KEY) ?? 'null') as KumoOutcome | null;
+    return (JSON.parse(localStorage.getItem(RESULT_KEY) ?? '{}') as Record<string, KumoOutcome>) ?? {};
   } catch {
-    return null;
+    return {};
   }
 }
 
 function save(outcome: KumoOutcome): void {
   try {
-    localStorage.setItem(RESULT_KEY, JSON.stringify(outcome));
+    const all = readAll();
+    all[outcome.sessionId] = outcome;
+    // Seulement les plus récents (les probabilités prennent un peu de place).
+    const kept = Object.values(all).sort((a, b) => b.at - a.at).slice(0, KEEP);
+    localStorage.setItem(RESULT_KEY, JSON.stringify(Object.fromEntries(kept.map((o) => [o.sessionId, o]))));
   } catch {
     // stockage plein : le résultat est perdu, sans conséquence sur le tri
   }
+}
+
+/** Résultat de Kumo pour une séance. Une marque « en cours » laissée par une page précédente = iOS a fermé l'app. */
+export function readKumoOutcome(sessionId: string): KumoOutcome | null {
+  try {
+    const running = current ? null : localStorage.getItem(RUNNING_KEY);
+    if (running) {
+      localStorage.removeItem(RUNNING_KEY);
+      save({ sessionId: running, at: Date.now(), error: "l'app s'est fermée pendant le calcul de Kumo (sans doute la mémoire de l'iPhone)" });
+    }
+  } catch {
+    // rien
+  }
+  return readAll()[sessionId] ?? null;
 }
 
 export interface KumoRun {
@@ -115,10 +128,10 @@ const pct = (v: number) => `${(v * 100).toFixed(1).replace('.', ',')} %`;
 
 /** Ligne du rapport. */
 export function kumoLine(outcome: KumoOutcome | null, sessionId: string | null): string {
-  if (!outcome) return 'Kumo (en coulisse) : pas encore lancé';
-  const other = sessionId && outcome.sessionId !== sessionId ? ' (séance précédente)' : '';
-  if (outcome.error) return `Kumo (en coulisse)${other} : ${outcome.skipped ? 'pas lancé' : 'ÉCHEC'} (${outcome.error})`;
+  if (!outcome) return `Kumo (en coulisse) : pas encore calculé pour cette séance${sessionId ? " (il passe après le nouvel œil, environ 1 min, app ouverte)" : ''}`;
+  if (outcome.error) return `Kumo (en coulisse) : ${outcome.skipped ? 'pas lancé' : 'ÉCHEC'} (${outcome.error})`;
   const s = outcome.stats!;
   const own = s.pairs ? ` · sur les poses déjà validées de cette séance : Kumo ${pct(s.kumoOk / s.pairs)}, formule ${pct(s.formulaOk / s.pairs)} (${s.pairs} paires)` : '';
-  return `Kumo (en coulisse)${other} : ${s.contextRows} photos d'exemples (${s.contextPoses} poses), ${s.queryRows} à juger · tableau ${sec(s.tableMs)}, chargement ${sec(s.loadMs)}, calcul ${sec(s.runMs)} · mémoire ${s.memMB} Mo${own}`;
+  const shared = s.sharedPoses ? `, ${s.sharedPoses} poses écartées car leurs photos sont aussi dans cette séance` : '';
+  return `Kumo (en coulisse) : ${s.contextRows} photos d'exemples (${s.contextPoses} poses des autres séances${shared}), ${s.queryRows} à juger · tableau ${sec(s.tableMs)}, chargement ${sec(s.loadMs)}, calcul ${sec(s.runMs)} · mémoire ${s.memMB} Mo${own}`;
 }
