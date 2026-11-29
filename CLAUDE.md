@@ -136,3 +136,6 @@ Jalon 9 (plan : `docs/jalon-9.md`) : un juge qui apprend (Kumo Tabular) et un œ
 (point 78) : Réglages › « Essai des nouveaux moteurs », fichiers dans `public/models/onnx/essai/` (téléchargés à la
 demande, effaçables), fil `src/platform/vision/engineTest.worker.ts`, scripts de fabrication `tools/jalon9/`. L'app
 actuelle reste la référence jusqu'à la bascule, proposée à l'utilisateur seulement après preuve.
+Étape 0 réussie sur l'iPhone. Étape 1 faite (point 79) : Kumo en coulisse, tableau `src/engine/learning/kumoTable.ts`
+(159 colonnes figées dans les fichiers ONNX), moteur partagé `src/platform/vision/kumoModel.ts`, fil `kumo.worker.ts`,
+fichiers `public/models/onnx/kumo/` ; une ligne au rapport, rien d'autre de visible.

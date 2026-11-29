@@ -1456,6 +1456,34 @@ bascule. Plan et études de faisabilité : `docs/jalon-9.md`.
 - Suite (selon le résultat sur l'iPhone, avec l'accord de l'utilisateur) : étapes 1 à 4 de `docs/jalon-9.md`, dont la
   place prévue dans l'app (section 6 de ce plan).
 
+### 79. Jalon 9, étape 1 : Kumo en coulisse (29/11)
+
+Essai de l'étape 0 réussi sur l'iPhone de l'utilisateur (29/11, Safari 27, iOS 18.7) : Kumo calcul juste (accord
+100 %), 34 s pour 888 lignes, 255 Mo ; C-RADIO calcul juste (0,999), 2,3 s par image, 530 Mo ; aucune fermeture.
+Accord de l'utilisateur pour l'étape 1 (« Oui tu peux lancer l'étape 1 »).
+
+- **Tableau de 159 colonnes** (`src/engine/learning/kumoTable.ts`, réglages `config.kumo`) : exactement celui mesuré
+  le 29/11 (note, 18 critères, 6 émotions, 21 traits du visage, 16 composantes des idées, 16 de l'empreinte ; relatif à
+  la pose et absolu ; écart à la meilleure, rang, taille de la pose). Jamais la place dans la rafale. Vérifié sur la
+  sauvegarde de l'utilisateur : identique au calcul Python (à l'ordre près de 2 photos à égalité de note, 4 lignes sur
+  892). Résumés par ACP recalculés sur l'iPhone, sans les décisions (méthode « aléatoire » de Halko, `principalAxes`).
+- **Mesure honnête de bout en bout** (préparation TypeScript + 11 étapes ONNX en onnxruntime-web, chaque séance jugée
+  par ce qui a été appris sur les autres) : **Kumo 67,7 %, formule 64,7 %** sur
+  716 paires de 11 séances (+3,0 points ; étude Python : 68,7 % contre 64,4 %, l'écart vient des résumés par ACP
+  recalculés autrement, à signe et précision près). Environ 37 s par séance. Le même fil dans Chromium, sur la séance de
+  169 paires : 67,8 % contre 66,9 %, 50 s en tout, 255 Mo.
+- **En coulisse** (`src/platform/vision/kumo.worker.ts`, lancé par `kumoRunner.ts`) : une fois par séance, quand plus
+  rien ne tourne (analyse, nouvel œil, essai des moteurs) ; arrêté par une analyse ou le nouvel œil, relancé ensuite.
+  Contexte = photos des poses validées des autres séances (séances hors statistiques exclues), les plus récentes
+  d'abord, au plus 2000 ; pas de calcul sous 100 photos. À juger = les poses d'au moins 2 photos de la séance.
+  Mémoire plafonnée à 1 Go ; fil fermé à la fin ; fermeture par iOS repérée à l'ouverture suivante (pas de nouvel
+  essai automatique sur cette séance, pour ne pas boucler).
+- **Fichiers** : `public/models/onnx/kumo/` (11 fichiers, 60 Mo, cache `kumo-v1`), téléchargés après ceux du nouvel
+  œil, jamais pendant une analyse. L'essai des moteurs garde sa propre copie (effaçable à part).
+- **Ce qui se voit** : rien dans Trier, le tri éclair ou Supprimer. Une ligne dans le rapport : nombre d'exemples, temps,
+  mémoire, et, si des poses de la séance sont déjà validées, Kumo face à la formule sur leurs paires. Le résultat
+  (probabilité de chaque photo) est gardé pour l'étape 2 (Labo).
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.

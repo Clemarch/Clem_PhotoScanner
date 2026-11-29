@@ -1,7 +1,7 @@
 # Jalon 9 : un juge qui apprend, un œil plus puissant
 
-Statut : préparé le 29/11 avec les études de faisabilité. Étape 0 livrée le 29/11 (décisions, point 78) ; les
-étapes suivantes attendent son résultat sur l'iPhone et l'accord de l'utilisateur.
+Statut : étape 0 faite et réussie sur l'iPhone le 29/11 (point 78 : Kumo calcul juste en 34 s, 255 Mo ; C-RADIO
+calcul juste, 2,3 s par image, 530 Mo). Étape 1 livrée le 29/11 avec l'accord de l'utilisateur (point 79).
 
 ## 1. Pourquoi
 
@@ -59,7 +59,7 @@ d'essai sur l'iPhone (étape 0 ci-dessous).
 Kumo et C-RADIO, fait tourner Kumo sur un tableau d'essai et C-RADIO sur une image, affiche temps et réussite. Répond
 aux deux inconnues (vitesse réelle, mémoire de Safari) avant tout le reste.
 
-**Étape 1 — Kumo en coulisse.**
+**Étape 1 — Kumo en coulisse, faite (point 79).**
 - `public/models/onnx/kumo/` (11 fichiers, ~60 Mo, licence OpenMDW-1.1), téléchargés par `models.ts` (liste,
   SHA-256, reprise).
 - Moteur pur `src/engine/learning/kumoTable.ts` : 159 colonnes fixes (note, 18 critères, 6 émotions, 21 traits du

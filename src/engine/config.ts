@@ -466,6 +466,13 @@ export const config = {
     minGain: 0.03,
     minPairs: 300,
   },
+  /** Kumo Tabular en coulisse (jalon 9, étape 1, point 79). */
+  kumo: {
+    /** Au plus N photos de poses validées comme exemples (les plus récentes) : temps et mémoire ~ proportionnels. */
+    maxContextRows: 2000,
+    /** Pas de Kumo avant N photos d'exemples (en dessous, il n'a presque rien appris). */
+    minContextRows: 100,
+  },
   /** Tri éclair (jalon 6, `docs/jalon-6.md`). */
   triage: {
     /** Une pose validée plus vite que ça (ms) ne compte ni pour la justesse ni pour l'apprentissage. */

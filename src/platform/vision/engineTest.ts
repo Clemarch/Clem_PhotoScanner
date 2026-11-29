@@ -33,7 +33,8 @@ function save(report: EngineTestReport): void {
 export function readEngineTest(): EngineTestReport | null {
   try {
     const report = JSON.parse(localStorage.getItem(RESULT_KEY) ?? 'null') as EngineTestReport | null;
-    const running = localStorage.getItem(RUNNING_KEY) as EngineName | null;
+    // Marque laissée par une page précédente seulement (pas par l'essai en cours).
+    const running = current ? null : (localStorage.getItem(RUNNING_KEY) as EngineName | null);
     if (running === 'kumo' || running === 'radio') {
       localStorage.removeItem(RUNNING_KEY);
       const fixed: EngineTestReport = { ...(report ?? { at: Date.now() }) };
