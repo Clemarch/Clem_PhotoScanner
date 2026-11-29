@@ -84,7 +84,7 @@ import {
 import { BandeauMiseAJour } from './BandeauMiseAJour';
 import { createAnalyzer } from '../platform/worker/analyzer';
 import { engineTestRunning, stopEngineTest } from '../platform/vision/engineTest';
-import { kumoRunning, readKumoOutcome, runKumoInBackground, stopKumo, type KumoOutcome } from '../platform/vision/kumoRunner';
+import { kumoRunning, readKumoOutcome, runKumoInBackground, runKumoLab, stopKumo, type KumoOutcome } from '../platform/vision/kumoRunner';
 import { EYE_RELEASE_WAIT_MS, runEyeInBackground, waitForRelease, type EyeRun } from '../platform/vision/eyeRunner';
 import { setBusy, watchForegroundUpdates } from '../platform/update';
 import { ensureModels, KUMO_SET, modelsState, type ModelsState } from '../platform/storage/models';
@@ -204,6 +204,9 @@ export function App() {
   const [kumoBusy, setKumoBusy] = useState(false);
   const [, setKumoOutcome] = useState<KumoOutcome | null>(null);
   const kumoDone = useRef<string | null>(null);
+  // Kumo dans le Labo (étape 2, point 80) : calcul en arrière-plan des séances qui manquent, une fois par état des choix.
+  const [kumoLab, setKumoLab] = useState<{ done: number; total: number; running: boolean; error: string | null; version: number }>({ done: 0, total: 0, running: false, error: null, version: 0 });
+  const kumoLabKey = useRef<string | null>(null);
   const downloadKumo = () => {
     if (kumoDownload.current || analysing.current) return;
     const controller = new AbortController();
@@ -221,7 +224,9 @@ export function App() {
     if (kumoRunning()) {
       stopKumo();
       kumoDone.current = null;
+      kumoLabKey.current = null;
       setKumoBusy(false);
+      setKumoLab((k) => ({ ...k, running: false }));
     }
   };
   /**
@@ -736,6 +741,26 @@ export function App() {
     });
   }, [session, day, recordsLoaded, models, progress, eyeProgress, kumoReady]);
 
+  // Kumo dans le Labo : quand plus rien ne tourne (Kumo de la séance compris), les séances qui manquent sont calculées
+  // en arrière-plan (~40 s chacune) et gardées ; seules les nouvelles le sont la fois suivante.
+  useEffect(() => {
+    if (!recordsLoaded || !kumoReady || progress || eyeProgress || kumoBusy || analysing.current || eyeRun.current) return;
+    if (engineTestRunning() || kumoRunning() || validations.length === 0) return;
+    const key = `${validations.length}|${records.length}|${[...excluded].sort().join(',')}`;
+    if (kumoLabKey.current === key) return;
+    kumoLabKey.current = key;
+    setKumoBusy(true);
+    setKumoLab((k) => ({ ...k, running: true, error: null }));
+    runKumoLab(
+      { records, validations, excluded: [...excluded] },
+      (done, total) => setKumoLab((k) => ({ ...k, done, total, version: k.version + 1 })),
+      (error) => {
+        setKumoBusy(false);
+        setKumoLab((k) => ({ ...k, running: false, error, done: error ? k.done : k.total, version: k.version + 1 }));
+      },
+    );
+  }, [recordsLoaded, kumoReady, progress, eyeProgress, kumoBusy, validations, records, excluded]);
+
   // Séance reprise ou rouverte (iOS a fermé l'app, mise à jour installée) : le nouvel œil s'était arrêté en route et
   // ne repartait jamais ; il reprend sur les aperçus gardés, pour les photos qui n'ont pas encore ses mesures (25/11).
   const eyeResumed = useRef<string | null>(null);
@@ -1244,6 +1269,7 @@ export function App() {
         links={links}
         eyeProgress={eyeProgress}
         onLaunchEye={launchEye}
+        kumoLab={kumoLab}
         onClose={() => {
           setLaboOpen(false);
           window.scrollTo({ top: 0 });

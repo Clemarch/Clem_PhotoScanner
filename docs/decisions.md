@@ -1496,6 +1496,22 @@ flattée pour Kumo. La mesure faite sur ordinateur les retirait déjà ; l'app n
 - Premiers chiffres sur l'iPhone (avant la correction, 243 paires sur 3 séances) : Kumo 67,5 %, formule 70,3 % ;
   trop peu de paires pour conclure (± 6 points). La mesure qui décide sera celle du Labo, séance par séance (étape 2).
 
+### 80. Jalon 9, étape 2 : Kumo dans le Labo (29/11)
+
+Accord de l'utilisateur (29/11, « Oui tu peux lancer l'étape 2 »).
+- **Candidat « Kumo »** dans le Labo, mesuré comme les autres : chaque séance jugée avec ce que Kumo a appris sur les
+  autres séances (« honnête ») et sur celles d'avant seulement (courbe) ; paires (gardée, supprimée) des poses validées,
+  égalité comptée fausse ; poses d'exemples qui partagent une photo avec la séance testée écartées.
+- **Calcul en arrière-plan** (`src/platform/vision/kumoLab.worker.ts`, modèle chargé une fois, mémoire plafonnée à
+  1 Go), quand rien d'autre ne tourne ; arrêté par une analyse ou le nouvel œil. Chaque résultat est gardé dès qu'il est
+  prêt (par empreinte, `kumoLabJobs`) : une séance est recalculée quand ses poses validées changent, toutes quand une
+  séance d'exemples s'ajoute. Moins de 100 photos d'exemples : la formule sert à sa place (comme le ferait l'app).
+- **Écran** : Kumo apparaît dans les candidats, la courbe et le tableau séance par séance une fois toutes les séances
+  calculées ; avant, une ligne donne la progression. S'il bat la formule de 3 points sur 300 paires, une phrase le dit ;
+  rien ne change sans l'accord de l'utilisateur (étape 4).
+- Mesuré dans Chromium sur la sauvegarde de l'utilisateur (11 séances, 716 paires) : Kumo 484/716 (67,6 %) en honnête,
+  470/716 (65,6 %) sur la courbe ; 10 min pour tout calculer la première fois (~35 s par séance et par mode).
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.

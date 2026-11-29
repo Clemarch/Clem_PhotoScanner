@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEATURE_NAMES, KUMO_COLUMNS, kumoAbsolute, kumoContextPoses, kumoContextTable, kumoPoseRows, pairAccuracy, principalAxes, type KumoPhoto, type PoseValidation } from '../../src/engine';
+import { FEATURE_NAMES, KUMO_COLUMNS, kumoAbsolute, kumoLabJobs, strictPairs, kumoContextPoses, kumoContextTable, kumoPoseRows, pairAccuracy, principalAxes, type KumoPhoto, type PoseValidation } from '../../src/engine';
 
 const photo = (key: string, base: number, extra: Partial<KumoPhoto> = {}): KumoPhoto => ({
   key,
@@ -67,5 +67,24 @@ describe('Kumo : tableau de 159 colonnes (point 79)', () => {
   it('justesse sur les paires (égalité = ½)', () => {
     const poses = [{ sessionId: 's', at: 0, keys: ['a', 'b', 'c'], kept: new Set(['a']) }];
     expect(pairAccuracy(poses, new Map([['a', 0.9], ['b', 0.1], ['c', 0.9]]))).toEqual({ ok: 1.5, pairs: 2 });
+  });
+
+  it('Labo : égalité comptée fausse ; séances dans l’ordre, photos partagées écartées, « avant » seulement pour la courbe', () => {
+    const poses = [{ sessionId: 's', at: 0, keys: ['a', 'b'], kept: new Set(['a']) }];
+    expect(strictPairs(poses, new Map([['a', 0.5], ['b', 0.5]]))).toEqual({ right: 0, total: 1 });
+    const byKey = new Map(['a', 'b', 'c', 'd', 'e', 'f'].map((k, i) => [k, photo(k, i / 10)]));
+    const vals = [
+      validation('p1', 's1', ['a', 'b'], ['a'], 1),
+      validation('p2', 's2', ['c', 'd'], ['d'], 2),
+      validation('p3', 's3', ['e', 'f'], ['e'], 3),
+      validation('p4', 's3', ['a', 'c'], ['a'], 4),
+    ];
+    const jobs = kumoLabJobs(vals, byKey);
+    expect(jobs.map((j) => `${j.sessionId}:${j.mode}`)).toEqual(['s1:honest', 's1:curve', 's2:honest', 's2:curve', 's3:honest', 's3:curve']);
+    // s3 contient a et c : les poses p1 (a) et p2 (c) des autres séances sortent de ses exemples.
+    expect(jobs.find((j) => j.sessionId === 's3' && j.mode === 'honest')!.context).toHaveLength(0);
+    // s2, courbe : seulement s1 (avant), sans photo partagée.
+    expect(jobs.find((j) => j.sessionId === 's2' && j.mode === 'curve')!.context.map((p) => p.sessionId)).toEqual(['s1']);
+    expect(jobs.find((j) => j.sessionId === 's1' && j.mode === 'curve')!.context).toHaveLength(0);
   });
 });

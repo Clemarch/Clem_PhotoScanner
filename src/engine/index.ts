@@ -31,4 +31,4 @@ export { labPairs, runLab, LAB_CANDIDATES, type LabCandidate, type LabCandidateR
 export { trainPairNet, type NetPair } from './learning/nn';
 export { contextIdeas, contextScores, contextStats, faceFeatures, faceIdeas, faceScores, faceStats, faceTraits, topIdeas, type ContextIdea } from './learning/context';
 export { measureMotion, offAxisDeg, type Motion } from './analysis/motion';
-export { KUMO_COLUMNS, kumoAbsolute, kumoBasis, kumoContextPoses, kumoContextTable, kumoPoseRows, pairAccuracy, principalAxes, type KumoBasis, type KumoContextPose, type KumoPhoto } from './learning/kumoTable';
+export { KUMO_COLUMNS, kumoAbsolute, kumoBasis, kumoContextPoses, kumoContextTable, kumoLabJobs, kumoPoseRows, pairAccuracy, principalAxes, strictPairs, type KumoBasis, type KumoContextPose, type KumoLabJob, type KumoPhoto } from './learning/kumoTable';

@@ -2,8 +2,10 @@
 // pour le rapport. Une marque « en cours » restée en place à l'ouverture suivante = iOS a fermé l'app pendant Kumo.
 
 import type { KumoRequest, KumoResponse, KumoStats } from './kumo.worker';
+import type { KumoLabItem, KumoLabMessage, KumoLabRequest } from './kumoLab.worker';
 
 export type { KumoStats } from './kumo.worker';
+export type { KumoLabItem } from './kumoLab.worker';
 
 export interface KumoOutcome {
   sessionId: string;
@@ -134,4 +136,71 @@ export function kumoLine(outcome: KumoOutcome | null, sessionId: string | null):
   const own = s.pairs ? ` · sur les poses déjà validées de cette séance : Kumo ${pct(s.kumoOk / s.pairs)}, formule ${pct(s.formulaOk / s.pairs)} (${s.pairs} paires)` : '';
   const shared = s.sharedPoses ? `, ${s.sharedPoses} poses écartées car leurs photos sont aussi dans cette séance` : '';
   return `Kumo (en coulisse) : ${s.contextRows} photos d'exemples (${s.contextPoses} poses des autres séances${shared}), ${s.queryRows} à juger · tableau ${sec(s.tableMs)}, chargement ${sec(s.loadMs)}, calcul ${sec(s.runMs)} · mémoire ${s.memMB} Mo${own}`;
+}
+
+// --- Kumo dans le Labo (étape 2, point 80) ---
+
+
+const LAB_KEY = 'photo-triage.kumo.labo.v1';
+
+/** Résultats gardés du Labo, par empreinte (une séance, un mode, des exemples donnés). */
+export function readKumoLab(): Record<string, KumoLabItem> {
+  try {
+    return (JSON.parse(localStorage.getItem(LAB_KEY) ?? '{}') as Record<string, KumoLabItem>) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLabItem(item: KumoLabItem): void {
+  try {
+    const all = readKumoLab();
+    // Une seule empreinte par séance et par mode : l'ancienne (exemples d'alors) est remplacée.
+    for (const [k, v] of Object.entries(all)) if (v.sessionId === item.sessionId && v.mode === item.mode) delete all[k];
+    all[item.fingerprint] = item;
+    localStorage.setItem(LAB_KEY, JSON.stringify(all));
+  } catch {
+    // stockage plein : recalculé la prochaine fois
+  }
+}
+
+/** Calcule en arrière-plan les séances du Labo qui manquent ; chaque résultat est gardé dès qu'il arrive. */
+export function runKumoLab(
+  request: Omit<KumoLabRequest, 'base' | 'known'>,
+  onProgress: (done: number, total: number) => void,
+  onDone: (error: string | null) => void,
+): KumoRun {
+  current?.cancel();
+  const base = new URL('./models/onnx/', document.baseURI).href;
+  let worker: Worker | null = null;
+  let finished = false;
+  const finish = (error: string | null, notify = true) => {
+    if (finished) return;
+    finished = true;
+    worker?.terminate();
+    worker = null;
+    if (current === run) current = null;
+    if (notify) onDone(error);
+  };
+  const run: KumoRun = { cancel: () => finish(null, false) };
+  current = run;
+  try {
+    worker = new Worker(new URL('./kumoLab.worker.ts', import.meta.url), { type: 'module' });
+  } catch (e) {
+    queueMicrotask(() => finish(e instanceof Error ? e.message : String(e)));
+    return run;
+  }
+  worker.onmessage = (event: MessageEvent<KumoLabMessage>) => {
+    const m = event.data;
+    if (m.type === 'progress') onProgress(m.done, m.total);
+    else if (m.type === 'item') saveLabItem(m.item);
+    else if (m.type === 'done') finish(null);
+    else finish(m.error);
+  };
+  worker.onerror = (event) => {
+    event.preventDefault();
+    finish(event.message || 'le fil de Kumo (Labo) s’est arrêté');
+  };
+  worker.postMessage({ ...request, base, known: Object.keys(readKumoLab()) } satisfies KumoLabRequest);
+  return run;
 }
