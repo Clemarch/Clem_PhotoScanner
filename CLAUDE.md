@@ -147,3 +147,4 @@ d'exemples s'ajoute (~40 s par séance et par mode).
 Étape 3, suite (point 82) : audit de C-RADIO (pas mieux que l'œil actuel), paires « doublon d'une gardée » écartées du Labo
 (`src/engine/learning/twins.ts`), candidat « Formule + contexte (C-RADIO) » (vocabulaire `vocabRadio.generated.ts`, fabriqué
 par `tools/vocab/build_radio.py`, chargé seulement par le fil du Labo). Aucune bascule.
+Point 83 : Kumo, Kumo du Labo et C-RADIO n'attendent plus qu'un nouvel œil au travail (`eyeActive`), plus un œil fini.

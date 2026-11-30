@@ -189,6 +189,9 @@ export function App() {
   const [shadow, setShadow] = useState<ShadowComparison | null>(null);
   // Nouvel œil en arrière-plan : progression (affichée dans Réglages) et tâche en cours.
   const [eyeProgress, setEyeProgress] = useState<EyeProgress | null>(null);
+  // Nouvel œil au travail. Une fois fini, sa progression reste affichée (« terminé ✓ ») mais ne bloque plus rien : avant
+  // le 30/11, Kumo, Kumo du Labo et C-RADIO attendaient qu'elle disparaisse, ce qui n'arrivait qu'au redémarrage (point 83).
+  const eyeActive = eyeProgress !== null && !eyeProgress.finished;
   // Labo d'apprentissage (jalon 7), ouvert par-dessus l'accueil ou les réglages.
   const [laboOpen, setLaboOpen] = useState(false);
   const eyeRun = useRef<EyeRun | null>(null);
@@ -751,7 +754,7 @@ export function App() {
     void modelsState(KUMO_SET).then((state) => (state.ready ? setKumoReady(true) : downloadKumo()));
   }, [models, progress, kumoReady]);
   useEffect(() => {
-    if (!session || !day || !recordsLoaded || !kumoReady || progress || eyeProgress || analysing.current || eyeRun.current) return;
+    if (!session || !day || !recordsLoaded || !kumoReady || progress || eyeActive || analysing.current || eyeRun.current) return;
     if (engineTestRunning() || kumoRunning() || cradioRunning()) return;
     // Une fois par séance : déjà calculé (ou l'app s'est fermée pendant le calcul : pas de nouvel essai en boucle).
     if (kumoDone.current === session.id || readKumoOutcome(session.id)) return;
@@ -765,12 +768,12 @@ export function App() {
       setKumoBusy(false);
       setKumoOutcome(outcome);
     });
-  }, [session, day, recordsLoaded, models, progress, eyeProgress, kumoReady, kumoBusy, radio.running]);
+  }, [session, day, recordsLoaded, models, progress, eyeActive, kumoReady, kumoBusy, radio.running]);
 
   // Kumo dans le Labo : quand plus rien ne tourne (Kumo de la séance compris), les séances qui manquent sont calculées
   // en arrière-plan (~40 s chacune) et gardées ; seules les nouvelles le sont la fois suivante.
   useEffect(() => {
-    if (!recordsLoaded || !kumoReady || progress || eyeProgress || kumoBusy || analysing.current || eyeRun.current) return;
+    if (!recordsLoaded || !kumoReady || progress || eyeActive || kumoBusy || analysing.current || eyeRun.current) return;
     if (engineTestRunning() || kumoRunning() || cradioRunning() || validations.length === 0) return;
     // La séance ouverte d'abord (1 min) : le Labo (plusieurs minutes) passe après.
     if (session && !closed && day && kumoDone.current !== session.id && !readKumoOutcome(session.id)) return;
@@ -787,7 +790,7 @@ export function App() {
         setKumoLab((k) => ({ ...k, running: false, error, done: error ? k.done : k.total, version: k.version + 1 }));
       },
     );
-  }, [recordsLoaded, kumoReady, progress, eyeProgress, kumoBusy, validations, records, excluded, session, closed, day, radio.running]);
+  }, [recordsLoaded, kumoReady, progress, eyeActive, kumoBusy, validations, records, excluded, session, closed, day, radio.running]);
 
   // Fichiers de C-RADIO (146 Mo) : après ceux de Kumo, hors analyse.
   useEffect(() => {
@@ -809,7 +812,7 @@ export function App() {
   // fois, ~2 s par photo ; chaque empreinte est gardée aussitôt). Quand plus rien d'autre ne tourne ; Kumo de la séance
   // ouverte passe avant.
   useEffect(() => {
-    if (!recordsLoaded || !radioReady || progress || eyeProgress || kumoBusy || analysing.current || eyeRun.current) return;
+    if (!recordsLoaded || !radioReady || progress || eyeActive || kumoBusy || analysing.current || eyeRun.current) return;
     if (engineTestRunning() || kumoRunning() || cradioRunning()) return;
     if (session && !closed && day && kumoReady && kumoDone.current !== session.id && !readKumoOutcome(session.id)) return;
     const missing = new Set(records.filter((r) => !r.rclip).map((r) => r.key));
@@ -846,7 +849,7 @@ export function App() {
         (error) => setRadio((st) => ({ ...st, running: false, error })),
       );
     })();
-  }, [recordsLoaded, radioReady, progress, eyeProgress, kumoBusy, records, seances, session, closed, day, kumoReady]);
+  }, [recordsLoaded, radioReady, progress, eyeActive, kumoBusy, records, seances, session, closed, day, kumoReady]);
 
   // Séance reprise ou rouverte (iOS a fermé l'app, mise à jour installée) : le nouvel œil s'était arrêté en route et
   // ne repartait jamais ; il reprend sur les aperçus gardés, pour les photos qui n'ont pas encore ses mesures (25/11).
@@ -1331,7 +1334,7 @@ export function App() {
       shadow={shadow}
       models={models}
       onRetryModels={retryModels}
-      heavyBusy={progress !== null || eyeProgress !== null || kumoBusy}
+      heavyBusy={progress !== null || eyeActive || kumoBusy}
       seances={seances}
       currentId={closed ? null : (session?.id ?? null)}
       onReopen={(id) => void reopen(id)}

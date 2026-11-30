@@ -1574,6 +1574,19 @@ notée pour ce qu'elle a de différent (geste, arrière-plan). Puis : « avance 
 - **Pas de bascule** : ni C-RADIO ni Kumo ne remplissent la condition (+3 points sur 300 paires). C-RADIO continue en
   coulisse pour que la mesure suive les nouvelles séances.
 
+### 83. Kumo et C-RADIO bloqués après le nouvel œil (30/11)
+
+Signalé par l'utilisateur (30/11) : Kumo du Labo « en attente » à 46 %, impossible à relancer ; rapport « Kumo : pas
+encore calculé pour cette séance » ; C-RADIO toujours à 1130 photos vues sur 1419.
+- **Cause** : une fois le nouvel œil fini, sa progression reste affichée (« terminé ✓ ») ; Kumo de la séance, Kumo du
+  Labo, C-RADIO et l'essai des moteurs attendaient qu'elle disparaisse, ce qui n'arrivait qu'au redémarrage de l'app (et
+  seulement si le nouvel œil n'avait rien à rattraper).
+- **Correction** (`src/ui/App.tsx`, `eyeActive`) : seul un nouvel œil au travail les fait attendre. Vérifié dans
+  Chromium : Kumo de la séance calculé 60 s après la fin de l'analyse.
+- Constat sur la sauvegarde du 30/11 (442 poses) : dans les poses de 5 photos ou plus, l'app garde moins que
+  l'utilisateur (2,0 contre 2,5 par pose ; 10 photos et plus : 1,8 contre 3,6) et ne retrouve que 33 à 52 % de ses
+  photos gardées ; dans les poses de 2 photos, elle en garde trop (1,26 contre 1,07). À traiter : mesure photo par photo.
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.
