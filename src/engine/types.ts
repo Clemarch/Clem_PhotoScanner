@@ -169,6 +169,8 @@ export interface MediaItem {
   clip?: number[] | null;
   /** Version du passage du nouvel œil (`config.ranker.eyeVersion`) : 2 = visages regardés un par un (point 63). */
   eyeV?: number;
+  /** Empreinte C-RADIO (point 84), déjà codée sur 8 bits comme dans les choix ; absente si C-RADIO n'a pas regardé la photo. */
+  rclip?: string;
   /** Catégories de scène les plus probables ; null si non classée. */
   labels: SceneLabel[] | null;
   /** Part de l'image envahie depuis les bords par une zone sombre et uniforme (hublot, doigt), entre 0 et 1. */

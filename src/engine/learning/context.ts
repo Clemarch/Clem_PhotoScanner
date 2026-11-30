@@ -62,8 +62,8 @@ const radioCache = new Map<string, Float32Array | null>();
 
 let radioVocab: readonly (readonly [id: string, vector: string])[] | null = null;
 /**
- * Vocabulaire de C-RADIO (`vocabRadio.generated.ts`, 375 Ko) : donné par le fil du Labo, seul à s'en servir, pour que
- * l'écran principal ne l'embarque pas. Sans lui, les idées de C-RADIO restent vides (le candidat est la formule).
+ * Vocabulaire de C-RADIO (`vocabRadio.generated.ts`, 375 Ko) : donné par les fils qui s'en servent (Labo, Kumo), pour
+ * que l'écran principal ne l'embarque pas. Sans lui, les idées de C-RADIO restent vides (le candidat est la formule).
  */
 export function setRadioVocab(vocab: readonly (readonly [id: string, vector: string])[]): void {
   radioVocab = vocab;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type TouchEvent } from 'react';
-import { config, type MediaItem, type PoseTask, WHY_LABELS, WHY_REASONS } from '../../engine';
+import { config, kumoKeeps, photoKey, type MediaItem, type PoseTask, WHY_LABELS, WHY_REASONS } from '../../engine';
 import { isLandscape, plural } from '../format';
 import { IconCoche, IconCroix, IconEtoile, IconFermer, IconFleche } from '../icons';
 
@@ -31,6 +31,19 @@ interface Props {
   onClose: () => void;
   /** Aller à l'onglet Supprimer. */
   onFinish: () => void;
+  /**
+   * Avis de Kumo, le juge qui lit l'image avec C-RADIO (point 84) : chance d'être gardée de chaque photo (clé de photo).
+   * Null tant qu'il n'a pas fini ; `kumoPending` : il est en route (l'en-tête le dit).
+   */
+  kumo?: ReadonlyMap<string, number> | null;
+  kumoPending?: boolean;
+}
+
+/** Ce que Kumo garderait dans la pose (identifiants de photos), ou null s'il n'a pas d'avis sur toute la pose. */
+function kumoChoice(task: PoseTask, kumo: ReadonlyMap<string, number> | null | undefined): Set<string> | null {
+  if (!kumo || task.parts || task.items.length < 2) return null;
+  const keep = kumoKeeps(task.items.map(photoKey), kumo);
+  return keep ? new Set(task.items.filter((it) => keep.has(photoKey(it))).map((it) => it.id)) : null;
 }
 
 /**
@@ -46,7 +59,7 @@ export interface LinkTarget {
   seconds: number | null;
 }
 
-export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, linkTargets, onLink, onClose, onFinish }: Props) {
+export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, linkTargets, onLink, onClose, onFinish, kumo, kumoPending }: Props) {
   const [index, setIndex] = useState(0);
   const [kept, setKept] = useState<Set<string>>(() => new Set(tasks[0]?.proposed ?? []));
   const [zoom, setZoom] = useState<string | null>(null);
@@ -108,8 +121,19 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
     const counted = list.filter((r) => r.task.items.length > 1 && !r.task.parts && !r.tie && (r.ms >= config.triage.minValidMs || !same(r)));
     const right = counted.filter(same).length;
     const removed = list.reduce((n, r) => n + r.task.items.filter((it) => !r.kept.has(it.id)).length, 0);
-    return { poses: list.length, counted: counted.length, right, removed };
-  }, [results]);
+    // Photo par photo, sur les poses où Kumo avait un avis : l'app (sa proposition) et Kumo face à vos choix.
+    const duel = { photos: 0, app: 0, kumo: 0 };
+    for (const r of counted) {
+      const k = kumoChoice(r.task, kumo);
+      if (!k) continue;
+      for (const it of r.task.items) {
+        duel.photos++;
+        if (r.task.appProposed.has(it.id) === r.kept.has(it.id)) duel.app++;
+        if (k.has(it.id) === r.kept.has(it.id)) duel.kumo++;
+      }
+    }
+    return { poses: list.length, counted: counted.length, right, removed, duel };
+  }, [results, kumo]);
 
   if (!task) {
     const seconds = Math.round((Date.now() - startedAt.current) / 1000);
@@ -136,6 +160,19 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
               {Math.round((summary.right / summary.counted) * 100)} %). Chaque pose validée lui apprend vos goûts.
             </p>
           )}
+          {summary.duel.photos > 0 && (
+            <div className="eclair-duel" aria-label="Photo par photo">
+              <div>
+                <strong>{Math.round((summary.duel.app / summary.duel.photos) * 100)} %</strong>
+                <span>l’app</span>
+              </div>
+              <div className="kumo">
+                <strong>{Math.round((summary.duel.kumo / summary.duel.photos) * 100)} %</strong>
+                <span>Kumo</span>
+              </div>
+              <p>photos jugées comme vous ({summary.duel.photos})</p>
+            </div>
+          )}
           <button className="bouton danger grand" onClick={onFinish}>
             Supprimer dans Photos <IconFleche size={18} />
           </button>
@@ -156,6 +193,10 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
   const zoomItem = zoom ? task.items.find((it) => it.id === zoom) ?? null : null;
   const corrected = task.items.some((it) => kept.has(it.id) !== task.proposed.has(it.id));
   const several = task.items.length > 1 && !singles;
+  // Kumo n'est montré que là où il n'est pas d'accord avec l'app : sinon il ne dit rien de plus.
+  const kumoKeep = kumoChoice(task, kumo);
+  const kumoSays = (id: string): 'garderait' | 'supprimerait' | null =>
+    kumoKeep && kumoKeep.has(id) !== task.appProposed.has(id) ? (kumoKeep.has(id) ? 'garderait' : 'supprimerait') : null;
 
   // « Pourquoi ? », « se valent », « aucune n'est vraiment bonne » : sous la pose et sur la photo en grand (utilisateur,
   // 28/11 : « je ne retourne jamais à la vue de la pose globale, je ne peux pas commenter »).
@@ -188,6 +229,7 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
           </strong>
           <span>
             {singles ? `Photos seules · ${plural(task.items.length, 'photo')}` : `Paquet ${task.packNumber} · ${plural(task.items.length, 'photo')}`}
+            {!kumo && kumoPending && !singles && ' · avis de Kumo en route'}
           </span>
         </span>
         <button className="lien" onClick={() => setIndex((i) => i + 1)}>
@@ -222,6 +264,7 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
                   {packOf(it.id).decisions.get(it.id)?.code === 'presque' ? 'presque aussi bonne' : 'prise par erreur ?'}
                 </span>
               )}
+              {kumoSays(it.id) && <span className={`eclair-kumo${task.review.has(it.id) ? ' sous' : ''}`}>Kumo {kumoSays(it.id)}</span>}
               <span className={`eclair-etat ${keep ? 'garde' : 'jete'}`}>{keep ? <IconCoche size={15} /> : <IconCroix size={13} />}</span>
               <span
                 className="eclair-loupe"
@@ -281,6 +324,7 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
           removeCount={removeCount}
           avis={avis}
           onLinkRequest={singles ? (item) => setLinking(item) : undefined}
+          kumoSays={kumoSays}
         />
       )}
 
@@ -317,6 +361,7 @@ function Loupe({
   removeCount,
   avis,
   onLinkRequest,
+  kumoSays,
 }: {
   items: PoseTask['items'];
   start: string;
@@ -333,6 +378,8 @@ function Loupe({
   avis: ReactNode;
   /** Écran « Photos seules » : relier la photo affichée à une pose. */
   onLinkRequest?: (item: MediaItem) => void;
+  /** Avis de Kumo quand il n'est pas d'accord avec l'app (point 84). */
+  kumoSays: (id: string) => 'garderait' | 'supprimerait' | null;
 }) {
   const [at, setAt] = useState(() => Math.max(0, items.findIndex((it) => it.id === start)));
   const [big, setBig] = useState(false);
@@ -413,6 +460,7 @@ function Loupe({
       <div className={`loupe-image${big ? ' grande' : ''}`} ref={area} onClick={tap} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {url(item.id) && <img src={url(item.id)} alt="" draggable={false} />}
       </div>
+      {kumoSays(item.id) && <p className="loupe-kumo">Kumo {kumoSays(item.id)} cette photo</p>}
       {items.length > 1 && (
         <div className="loupe-points" aria-hidden="true">
           {items.map((it, i) => (

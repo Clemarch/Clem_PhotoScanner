@@ -1587,6 +1587,32 @@ encore calculé pour cette séance » ; C-RADIO toujours à 1130 photos vues sur
   l'utilisateur (2,0 contre 2,5 par pose ; 10 photos et plus : 1,8 contre 3,6) et ne retrouve que 33 à 52 % de ses
   photos gardées ; dans les poses de 2 photos, elle en garde trop (1,26 contre 1,07). À traiter : mesure photo par photo.
 
+### 84. Kumo lit l'image avec C-RADIO ; ses avis dans le tri éclair ; calculs en coulisse et changement d'app (01/12)
+
+Demande de l'utilisateur (01/12) : C-RADIO (un œil) et Kumo (un juge) sont complémentaires ; comparer la formule et
+« Kumo avec l'œil C-RADIO » directement pendant le tri ; avancer en autonomie, sans que rien ne bloque s'il change d'app.
+- **Mesure de mon côté** (sauvegarde du 30/11, 921 photos, 289 poses, chaque séance jugée avec les autres, photo par
+  photo, Kumo garde toute photo à plus de 50 %) : app actuelle 61 % de vos gardées retrouvées / 61 % de ses gardées
+  justes ; Kumo + C-RADIO 58 / 59 ; Kumo + SigLIP 2 56 / 58 ; Kumo + les deux 56 / 57 ; Kumo sans œil 54 / 59. Écarts
+  faibles (marge du hasard), mais C-RADIO ≥ SigLIP 2 pour Kumo : il devient l'œil de Kumo.
+- **Kumo, œil C-RADIO** (`config.kumo.eye`) : les 32 colonnes « œil » des 159 (ACP de l'empreinte, ACP des idées lues)
+  viennent de C-RADIO (`ChoiceRecord.rclip`, idées par `vocabRadio.generated.ts`, chargé dans les fils de Kumo). Même
+  nombre de colonnes : Kumo n'est pas refabriqué. Résultats de Kumo recalculés une fois (`kumo.v3`, empreinte Labo
+  « v3-radio »). Le rapport dit l'œil lu.
+- **C-RADIO sur chaque séance**, juste après le nouvel œil (aperçus gardés, ~2 s par photo), puis Kumo de la séance (qui
+  l'attend), puis le rattrapage des anciens choix et le Labo. Empreinte gardée sur la photo (`MediaItem.rclip`,
+  `saveSessionRadio`) et dans les choix (`keepRadio` : un choix refait ne la perd pas). Une photo que C-RADIO n'a pas
+  su lire n'est pas reprise en boucle.
+- **Tri éclair** : une petite étiquette jaune « Kumo garderait » / « Kumo supprimerait », seulement sur les photos où Kumo
+  n'est pas d'accord avec l'app (`kumoKeeps` : toutes celles au-dessus de `config.kumo.keepThreshold`, au moins une) ;
+  même phrase sous la photo en grand ; « avis de Kumo en route » dans l'en-tête tant qu'il calcule. À la fin du tri :
+  photos jugées comme vous, l'app face à Kumo. Rien ne change dans les choix de l'app.
+- **Changement d'app** : iOS endort une app web dès qu'on en ouvre une autre (aucun calcul possible en arrière-plan).
+  Kumo, Kumo du Labo et C-RADIO s'arrêtent alors proprement (plus de faux « trop long » ni de « l'app s'est fermée »
+  qui empêchaient tout nouveau calcul) et reprennent au retour ; tout résultat obtenu est gardé. L'analyse et le nouvel
+  œil reprennent déjà d'eux-mêmes (point 73). Vérifié dans Chromium : passage en arrière-plan simulé pendant les calculs,
+  Kumo calculé (œil C-RADIO) 78 s après la fin de l'analyse.
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.

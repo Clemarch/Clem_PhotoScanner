@@ -39,7 +39,7 @@ export function kumoLabView(
   view.candidate = {
     id: KUMO_ID,
     label: 'Kumo',
-    description: 'Juge de NVIDIA qui apprend vos choix d’un coup, sur tout ce que voient la formule et le nouvel œil (159 mesures par photo).',
+    description: 'Juge de NVIDIA qui apprend vos choix d’un coup, sur les mesures de la formule et ce que voit C-RADIO, l’œil le plus puissant (159 mesures par photo).',
     honest,
     bySession,
     curve,

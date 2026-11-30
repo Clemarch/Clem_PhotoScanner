@@ -53,7 +53,7 @@ export function kumoPhotoOf(item: MediaItem, pack: PackAnalysis): KumoPhoto | nu
   const clip = encodeEmbedding(item.clip ?? null);
   const emo = emotionSummary(item);
   const fclip = faceClipsOf(item);
-  return { key: photoKey(item), features: score.features, baseScore: score.baseScore, ...(clip ? { clip } : {}), ...(emo ? { emo } : {}), ...(fclip ? { fclip } : {}) };
+  return { key: photoKey(item), features: score.features, baseScore: score.baseScore, ...(clip ? { clip } : {}), ...(emo ? { emo } : {}), ...(fclip ? { fclip } : {}), ...(item.rclip ? { rclip: item.rclip } : {}) };
 }
 
 /** `implicit` : accord silencieux avec l'app (photo laissée telle quelle, puis envoyée à la suppression). */
@@ -70,7 +70,17 @@ export function makeRecord(item: MediaItem, pack: PackAnalysis, choice: Choice, 
     // « Nouvel œil » (en coulisse) : empreinte CLIP et émotions des visages, si elles ont été mesurées.
     ...(clip ? { clip } : {}),
     ...(emo ? { emo } : {}),
-    ...(fclip ? { fclip } : {}) };
+    ...(fclip ? { fclip } : {}),
+    // C-RADIO (point 84), s'il a déjà regardé la photo.
+    ...(item.rclip ? { rclip: item.rclip } : {}) };
+}
+
+/**
+ * Choix refait sur une photo : l'empreinte C-RADIO de l'ancien choix est gardée si la photo n'a pas la sienne (C-RADIO
+ * l'a regardée en rattrapage, depuis l'aperçu d'une séance gardée) ; sinon elle serait recalculée pour rien.
+ */
+export function keepRadio(fresh: ChoiceRecord, old: ChoiceRecord | undefined): ChoiceRecord {
+  return !fresh.rclip && old?.rclip ? { ...fresh, rclip: old.rclip } : fresh;
 }
 
 /**

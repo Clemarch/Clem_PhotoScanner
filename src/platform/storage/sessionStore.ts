@@ -281,6 +281,22 @@ export async function updateSessionMeasures(sessionId: string, results: readonly
   }
 }
 
+/**
+ * Empreintes C-RADIO des photos d'une séance (point 84), gardées avec elle : une reprise ou une réouverture ne les
+ * recalcule pas. Rien ne change d'autre ; rien si la séance a été effacée entre-temps.
+ */
+export async function saveSessionRadio(sessionId: string, rclips: ReadonlyMap<string, string>): Promise<void> {
+  if (rclips.size === 0) return;
+  try {
+    await updateFull(sessionId, (record) => ({
+      ...record,
+      results: record.results.map((r) => (rclips.has(r.item.id) ? { ...r, item: { ...r.item, rclip: rclips.get(r.item.id)! } } : r)),
+    }));
+  } catch {
+    // Facultatif : au pire, C-RADIO regardera ces photos une nouvelle fois.
+  }
+}
+
 export async function saveSessionSettings(sessionId: string, settings: SessionSettings): Promise<void> {
   try {
     await updateFull(sessionId, (record) => ({ ...record, settings }));

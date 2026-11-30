@@ -74,7 +74,7 @@ en cache séance par séance (seules les séances nouvelles sont recalculées : 
 
 **Étape 3 — C-RADIO en coulisse, faite (points 81, 82) : il regarde les photos de vos choix, comparé à l'œil actuel
 dans le Labo (image entière, et idées lues avec le vocabulaire recalculé) ; audit du 30/11 : pas mieux que l'œil actuel.
-Les colonnes C-RADIO dans Kumo ne sont pas faites : sans gain de C-RADIO seul, elles n'apporteraient rien.** Fil séparé après le nouvel œil, sur les aperçus à 256 points ; empreinte SigLIP 2
+Point 84 : C-RADIO devient l'œil de Kumo (mêmes 159 colonnes, mesuré un peu meilleur que SigLIP 2 pour Kumo) ; avis de Kumo dans le tri éclair.** Fil séparé après le nouvel œil, sur les aperçus à 256 points ; empreinte SigLIP 2
 (1152) et résumé gardés en 8 bits dans les choix (nouvelle colonne de la sauvegarde, retirée de la copie de secours
 légère comme `fclip`) ; vocabulaire recalculé de mon côté avec le grand SigLIP 2 (`tools/vocab`) ; rattrapage des
 séances gardées sur l'iPhone ; candidat « Kumo + C-RADIO » dans le Labo (nouvel export de Kumo pour les nouvelles

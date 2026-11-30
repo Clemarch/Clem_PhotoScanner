@@ -4,10 +4,14 @@
 // empreinte) sont sautés ; chaque nouveau résultat est envoyé dès qu'il est prêt (rien n'est perdu si iOS ferme l'app).
 // Modèle chargé une fois ; mémoire plafonnée à 1 Go ; fil fermé à la fin.
 
-import { config, kumoBasis, kumoContextTable, kumoLabJobs, kumoPoseRows, strictPairs, type KumoPhoto, type PoseValidation } from '../../engine';
+import { config, kumoBasis, kumoContextTable, kumoLabJobs, kumoPoseRows, strictPairs, type KumoPhoto, type PoseValidation, setRadioVocab } from '../../engine';
+import { VOCAB_RADIO } from '../../engine/learning/vocabRadio.generated';
 import { KUMO_SET, readModel } from '../storage/models';
 import { capSharedWasmMemory } from './eye';
 import { kumoEngine, loadKumo, type KumoModel } from './kumoModel';
+
+// Idées lues par C-RADIO, l'œil de Kumo (point 84) : vocabulaire chargé dans ce fil seulement.
+setRadioVocab(VOCAB_RADIO);
 
 capSharedWasmMemory();
 

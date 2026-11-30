@@ -32,4 +32,4 @@ export { labPairs, runLab, LAB_CANDIDATES, WITNESSES, type LabCandidate, type La
 export { trainPairNet, type NetPair } from './learning/nn';
 export { contextIdeas, contextScores, contextStats, radioContextScores, setRadioVocab, faceFeatures, faceIdeas, faceScores, faceStats, faceTraits, topIdeas, type ContextIdea } from './learning/context';
 export { measureMotion, offAxisDeg, type Motion } from './analysis/motion';
-export { KUMO_COLUMNS, kumoAbsolute, kumoBasis, kumoContextPoses, kumoContextTable, kumoLabJobs, kumoPoseRows, pairAccuracy, principalAxes, strictPairs, type KumoBasis, type KumoContextPose, type KumoLabJob, type KumoPhoto } from './learning/kumoTable';
+export { KUMO_COLUMNS, kumoAbsolute, kumoBasis, kumoContextPoses, kumoContextTable, kumoKeeps, kumoLabJobs, kumoPoseRows, pairAccuracy, principalAxes, strictPairs, type KumoBasis, type KumoContextPose, type KumoEye, type KumoLabJob, type KumoPhoto } from './learning/kumoTable';
