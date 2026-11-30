@@ -443,6 +443,15 @@ dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric
 .eclair-etat.jete { background: var(--alerte); }
 .eclair-loupe { position: absolute; left: 6px; bottom: 6px; width: 46px; height: 46px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); border: 1px solid rgba(255, 255, 255, 0.35); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; }
 .eclair-presque { position: absolute; left: 6px; top: 30px; font-size: 11px; font-weight: 600; color: #fff; background: rgba(10, 132, 255, 0.85); border-radius: 8px; padding: 2px 7px; }
+.eclair-kumo { position: absolute; right: 6px; top: 30px; font-size: 11px; font-weight: 600; color: #ffd60a; background: rgba(0, 0, 0, 0.66); border: 1px solid rgba(255, 214, 10, 0.55); border-radius: 8px; padding: 2px 7px; pointer-events: none; }
+.eclair-kumo.sous { top: 56px; }
+.loupe-kumo { margin: 6px 0 0; text-align: center; font-size: 13px; font-weight: 600; color: #ffd60a; }
+.eclair-duel { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; margin-top: 4px; text-align: center; }
+.eclair-duel div { display: flex; flex-direction: column; }
+.eclair-duel strong { font-size: 26px; font-variant-numeric: tabular-nums; }
+.eclair-duel .kumo strong { color: #ffd60a; }
+.eclair-duel span { font-size: 13px; color: var(--doux); }
+.eclair-duel p { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--doux); }
 .eclair-bas { padding: 8px 12px calc(env(safe-area-inset-bottom) + 10px); display: flex; flex-direction: column; gap: 8px; }
 .eclair-actions { display: flex; gap: 8px; align-items: stretch; }
 .eclair-actions .grand { flex: 1; }

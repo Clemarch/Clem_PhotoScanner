@@ -92,3 +92,43 @@ describe('Kumo : tableau de 159 colonnes (point 79)', () => {
     expect(jobs.find((j) => j.sessionId === 's1' && j.mode === 'curve')!.context).toHaveLength(0);
   });
 });
+
+describe('Kumo avec l’œil C-RADIO (point 84)', () => {
+  // Empreintes de test : directions différentes selon la photo, de la bonne taille pour chaque œil.
+  const vec = (dims: number, seed: number) => Array.from({ length: dims }, (_, i) => Math.sin(i * 0.31 + seed) + 0.3 * Math.cos(i * seed * 0.07));
+
+  it('le repère lit l’œil choisi : C-RADIO (1152 valeurs) ou SigLIP 2 (768), jamais l’un pour l’autre', async () => {
+    const { VOCAB_RADIO } = await import('../../src/engine/learning/vocabRadio.generated');
+    const { encodeEmbedding, kumoBasis, setRadioVocab } = await import('../../src/engine');
+    setRadioVocab(VOCAB_RADIO);
+    const photos = Array.from({ length: 30 }, (_, i) =>
+      photo(`p${i}`, 0.5, { rclip: encodeEmbedding(vec(1152, i + 1))!, clip: encodeEmbedding(vec(768, i + 1))! }),
+    );
+    const radio = kumoBasis(photos, 'radio')!;
+    expect(radio.eye).toBe('radio');
+    expect(radio.clipAxes[0]).toHaveLength(1152);
+    const siglip = kumoBasis(photos, 'siglip')!;
+    expect(siglip.clipAxes[0]).toHaveLength(768);
+    // Les 32 colonnes de l'œil sont remplies avec C-RADIO, vides pour une photo qu'il n'a pas vue.
+    const seen = kumoAbsolute(photos[0]!, radio);
+    expect(seen.slice(46).every((x) => Number.isFinite(x))).toBe(true);
+    const unseen = kumoAbsolute(photo('x', 0.5, { clip: encodeEmbedding(vec(768, 3))! }), radio);
+    expect(unseen.slice(46).every((x) => Number.isNaN(x))).toBe(true);
+    // Moins de 20 photos vues par l'œil : pas de repère.
+    expect(kumoBasis(photos.slice(0, 10), 'radio')).toBeNull();
+  });
+
+  it('ce que Kumo garderait : toutes celles au-dessus du seuil, au moins une, rien s’il manque un avis', async () => {
+    const { kumoKeeps } = await import('../../src/engine');
+    const p = new Map([['a', 0.9], ['b', 0.7], ['c', 0.2]]);
+    expect([...kumoKeeps(['a', 'b', 'c'], p)!]).toEqual(['a', 'b']);
+    expect([...kumoKeeps(['c', 'a'], new Map([['a', 0.3], ['c', 0.1]]))!]).toEqual(['a']);
+    expect(kumoKeeps(['a', 'z'], p)).toBeNull();
+  });
+
+  it('l’empreinte de l’œil entre dans l’empreinte des calculs du Labo : changer d’œil les refait', () => {
+    const byKey = new Map(['a', 'b', 'c', 'd'].map((k, i) => [k, photo(k, i / 10)]));
+    const jobs = kumoLabJobs([validation('p1', 's1', ['a', 'b'], ['a'], 1), validation('p2', 's2', ['c', 'd'], ['d'], 2)], byKey);
+    expect(jobs.every((j) => j.fingerprint.startsWith('v3-radio|'))).toBe(true);
+  });
+});

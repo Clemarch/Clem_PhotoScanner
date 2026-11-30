@@ -3,7 +3,8 @@
 //
 // Pour chaque photo, 78 mesures « absolues » :
 //   note de la formule (1), 18 critères, 6 émotions des visages, 21 traits du visage (point 65),
-//   16 composantes des idées de contexte et 16 de l'empreinte SigLIP 2 (résumés par ACP, voir `kumoBasis`).
+//   16 composantes des idées de contexte et 16 de l'empreinte de l'œil (résumés par ACP, voir `kumoBasis`).
+//   L'œil est C-RADIO depuis le point 84 (`config.kumo.eye`) : mêmes 159 colonnes, Kumo n'a pas à être refabriqué.
 // Puis, dans sa pose : les 78 mesures moins la moyenne de la pose, les 78 mesures telles quelles, et 3 repères
 // (écart de note à la meilleure de la pose, rang de la note de 0 à 1, nombre de photos de la pose). Total 159.
 // Jamais la place dans la rafale (utilisateur, 27/11).
@@ -11,14 +12,15 @@
 
 import { config } from '../config';
 import { FEATURE_NAMES, type ChoiceRecord } from '../types';
-import { contextScores, faceTraits } from './context';
+import { contextScores, faceTraits, radioContextScores } from './context';
 import { decodeEmbedding } from './embeddingCodec';
 import { mulberry32 } from './engineBench';
 import { pairId, redundantPairs } from './twins';
 import { unusable, type PoseValidation } from '../triage/calibration';
 
 /** Ce que Kumo lit d'une photo (une fiche de choix, ou une photo de la séance pas encore choisie). */
-export type KumoPhoto = Pick<ChoiceRecord, 'key' | 'features' | 'baseScore' | 'emo' | 'clip' | 'fclip'>;
+export type KumoPhoto = Pick<ChoiceRecord, 'key' | 'features' | 'baseScore' | 'emo' | 'clip' | 'fclip' | 'rclip'>;
+export type KumoEye = 'radio' | 'siglip';
 
 export const KUMO_ABSOLUTE = 1 + FEATURE_NAMES.length + 6 + 21 + 16 + 16;
 export const KUMO_COLUMNS = 2 * KUMO_ABSOLUTE + 3;
@@ -26,18 +28,20 @@ const PCS = 16;
 
 /** Repère commun aux lignes de contexte et aux photos à juger : deux résumés par ACP, appris sans les décisions. */
 export interface KumoBasis {
+  /** L'œil lu (C-RADIO ou SigLIP 2) : le même pour les exemples et les photos à juger. */
+  eye: KumoEye;
   ctxMean: Float64Array;
   ctxSd: Float64Array;
   /** 16 directions × nombre d'idées. */
   ctxAxes: Float64Array[];
   clipMean: Float64Array;
-  /** 16 directions × 768. */
+  /** 16 directions × taille de l'empreinte (768 pour SigLIP 2, 1152 pour C-RADIO). */
   clipAxes: Float64Array[];
 }
 
-function unitClip(p: Pick<KumoPhoto, 'clip'>): Float64Array | null {
-  const v = decodeEmbedding(p.clip);
-  if (!v || v.length !== config.ranker.eyeDims) return null;
+function unitClip(p: Pick<KumoPhoto, 'clip' | 'rclip'>, eye: KumoEye): Float64Array | null {
+  const v = decodeEmbedding(eye === 'radio' ? p.rclip : p.clip);
+  if (!v || v.length !== (eye === 'radio' ? config.ranker.radioDims : config.ranker.eyeDims)) return null;
   let n = 0;
   for (const x of v) n += x * x;
   n = Math.sqrt(n) || 1;
@@ -151,18 +155,23 @@ function jacobi(A0: Float64Array[]): { values: number[]; vectors: Float64Array[]
   return { values: A.map((r, i) => r[i]!), vectors: V };
 }
 
+/** Idées lues dans l'image par l'œil choisi (null si l'œil n'a pas vu la photo, ou sans vocabulaire de C-RADIO). */
+function eyeIdeas(p: Pick<KumoPhoto, 'key' | 'clip' | 'rclip'>, eye: KumoEye): Float32Array | null {
+  return eye === 'radio' ? radioContextScores(p) : contextScores(p);
+}
+
 /**
- * Repère des deux résumés, appris sur toutes les photos regardées par le nouvel œil (contexte et séance à juger :
- * aucune décision n'y entre). Null si moins de 20 photos ont une empreinte.
+ * Repère des deux résumés, appris sur toutes les photos regardées par l'œil (contexte et séance à juger : aucune
+ * décision n'y entre). Null si moins de 20 photos ont une empreinte.
  */
-export function kumoBasis(photos: Iterable<Pick<KumoPhoto, 'key' | 'clip'>>): KumoBasis | null {
+export function kumoBasis(photos: Iterable<Pick<KumoPhoto, 'key' | 'clip' | 'rclip'>>, eye: KumoEye = config.kumo.eye): KumoBasis | null {
   const ctx: Float64Array[] = [];
   const clips: Float64Array[] = [];
   const seen = new Set<string>();
   for (const p of photos) {
     if (seen.has(p.key)) continue;
-    const c = unitClip(p);
-    const s = contextScores(p);
+    const c = unitClip(p, eye);
+    const s = eyeIdeas(p, eye);
     if (!c || !s) continue;
     seen.add(p.key);
     clips.push(c);
@@ -181,7 +190,7 @@ export function kumoBasis(photos: Iterable<Pick<KumoPhoto, 'key' | 'clip'>>): Ku
   const ctxZ = ctx.map((r) => r.map((x, j) => (x - ctxMean[j]!) / ctxSd[j]!));
   const clipMean = meanOf(clips);
   const clipC = clips.map((r) => r.map((x, j) => x - clipMean[j]!));
-  return { ctxMean, ctxSd, ctxAxes: principalAxes(ctxZ, PCS, 7), clipMean, clipAxes: principalAxes(clipC, PCS, 11) };
+  return { eye, ctxMean, ctxSd, ctxAxes: principalAxes(ctxZ, PCS, 7), clipMean, clipAxes: principalAxes(clipC, PCS, 11) };
 }
 
 /** Les 78 mesures absolues d'une photo (cases vides : NaN, que Kumo complète lui-même). */
@@ -197,8 +206,8 @@ export function kumoAbsolute(p: KumoPhoto, basis: KumoBasis | null): Float32Arra
   // Traits du visage : zéros (et repère 0) si les visages n'ont pas été regardés, comme mesuré le 29/11.
   const traits = faceTraits(p);
   for (let k = 0; k < 21; k++) out[i++] = traits[k] ?? 0;
-  const c = basis ? unitClip(p) : null;
-  const s = basis && c ? contextScores(p) : null;
+  const c = basis ? unitClip(p, basis.eye) : null;
+  const s = basis && c ? eyeIdeas(p, basis.eye) : null;
   if (basis && c && s) {
     for (let k = 0; k < PCS; k++) {
       const a = basis.ctxAxes[k];
@@ -374,10 +383,21 @@ export function kumoLabJobs(validations: readonly PoseValidation[], byKey: Reado
       const context = poses.filter((p) => p.sessionId !== s && (mode === 'honest' || before.has(p.sessionId)) && usable(p));
       // Empreinte : la séance testée (ses poses) et le nombre de séances d'exemples. Des poses ajoutées à une autre
       // séance déjà présente ne relancent pas tout (calcul de ~40 s par séance) ; une nouvelle séance, si. « v2 » : paires
-      // « doublon d'une gardée » écartées (point 82), anciens résultats recalculés une fois.
+      // « doublon d'une gardée » écartées (point 82) ; « v3-œil » : œil de Kumo (point 84). Recalculés une fois.
       const sessionsIn = new Set(context.map((p) => p.sessionId)).size;
-      jobs.push({ sessionId: s, mode, test, context, fingerprint: `v2|${mode}|${s}|${test.length}:${test.reduce((n, p) => n + p.keys.length, 0)}|${sessionsIn}` });
+      jobs.push({ sessionId: s, mode, test, context, fingerprint: `v3-${config.kumo.eye}|${mode}|${s}|${test.length}:${test.reduce((n, p) => n + p.keys.length, 0)}|${sessionsIn}` });
     }
   });
   return jobs;
+}
+
+/**
+ * Ce que Kumo garderait dans une pose (point 84) : chaque photo dont la chance d'être gardée dépasse le seuil, sans
+ * nombre fixé ; au moins une (la plus probable). Null si une photo de la pose n'a pas d'avis de Kumo.
+ */
+export function kumoKeeps(keys: readonly string[], probs: ReadonlyMap<string, number>, threshold: number = config.kumo.keepThreshold): Set<string> | null {
+  if (keys.length === 0 || keys.some((k) => !probs.has(k))) return null;
+  const keep = new Set(keys.filter((k) => probs.get(k)! > threshold));
+  if (keep.size === 0) keep.add(keys.reduce((a, b) => (probs.get(b)! > probs.get(a)! ? b : a)));
+  return keep;
 }

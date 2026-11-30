@@ -3,10 +3,14 @@
 // séances et donne une probabilité « gardée » à chaque photo des poses de la séance. Il ne décide rien : le résultat
 // sert au rapport, puis au Labo (étape 2). Mémoire plafonnée à 1 Go comme le nouvel œil ; fil fermé à la fin.
 
-import { config, KUMO_COLUMNS, kumoBasis, kumoContextPoses, kumoContextTable, kumoPoseRows, pairAccuracy, type KumoPhoto, type PoseValidation } from '../../engine';
+import { config, KUMO_COLUMNS, kumoBasis, kumoContextPoses, kumoContextTable, kumoPoseRows, pairAccuracy, type KumoPhoto, type PoseValidation, setRadioVocab } from '../../engine';
+import { VOCAB_RADIO } from '../../engine/learning/vocabRadio.generated';
 import { KUMO_SET, readModel } from '../storage/models';
 import { capSharedWasmMemory } from './eye';
 import { kumoEngine, loadKumo } from './kumoModel';
+
+// Idées lues par C-RADIO, l'œil de Kumo (point 84) : vocabulaire chargé dans ce fil seulement.
+setRadioVocab(VOCAB_RADIO);
 
 const memories: WebAssembly.Memory[] = [];
 capSharedWasmMemory();
@@ -35,6 +39,8 @@ export interface KumoRequest {
 }
 
 export interface KumoStats {
+  /** Œil lu par Kumo (point 84) ; absent dans les résultats d'avant. */
+  eye?: 'radio' | 'siglip';
   contextRows: number;
   contextPoses: number;
   /** Poses d'autres séances écartées des exemples parce qu'elles contiennent des photos de cette séance. */
@@ -109,7 +115,7 @@ scope.onmessage = async (event: MessageEvent<KumoRequest>) => {
     );
     scope.postMessage({
       ok: true,
-      stats: { contextRows: context.labels.length, contextPoses: context.poses, sharedPoses: allContext.length - contextPoses.length, queryRows: query.length / KUMO_COLUMNS, tableMs, loadMs, runMs, memMB: wasmMB(), kumoOk: k.ok, formulaOk: f.ok, pairs: k.pairs },
+      stats: { eye: basis?.eye, contextRows: context.labels.length, contextPoses: context.poses, sharedPoses: allContext.length - contextPoses.length, queryRows: query.length / KUMO_COLUMNS, tableMs, loadMs, runMs, memMB: wasmMB(), kumoOk: k.ok, formulaOk: f.ok, pairs: k.pairs },
       probabilities,
     } satisfies KumoResponse);
   } catch (e) {

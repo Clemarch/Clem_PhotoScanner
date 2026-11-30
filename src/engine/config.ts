@@ -480,6 +480,14 @@ export const config = {
     maxContextRows: 2000,
     /** Pas de Kumo avant N photos d'exemples (en dessous, il n'a presque rien appris). */
     minContextRows: 100,
+    /**
+     * L'œil dont Kumo lit l'image (point 84) : « radio » = C-RADIO (empreinte et idées lues par C-RADIO), « siglip » =
+     * le nouvel œil SigLIP 2. Mesuré le 01/12 sur 921 photos (chaque séance jugée avec les autres) : avec C-RADIO, Kumo
+     * retrouve 58 % de vos photos gardées (SigLIP 2 : 56 %), 59 % de ses gardées sont les vôtres (58 %).
+     */
+    eye: 'radio' as 'radio' | 'siglip',
+    /** Kumo garde une photo si sa chance d'être gardée dépasse ce seuil (au moins une par pose). */
+    keepThreshold: 0.5,
   },
   /** Tri éclair (jalon 6, `docs/jalon-6.md`). */
   triage: {

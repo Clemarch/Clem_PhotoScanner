@@ -492,8 +492,9 @@ function KumoCarte({
         <span className="pastille-essai">en essai</span>
       </div>
       <p className="note">
-        Un juge de NVIDIA qui apprend vos choix d’un coup, sur tout ce que voient la formule et le nouvel œil. Il ne décide
-        rien : il est mesuré ici, séance par séance, avec ce qu’il a appris sur vos autres séances.
+        Un juge de NVIDIA qui apprend vos choix d’un coup, sur les mesures de la formule et ce que voit C-RADIO, l’œil le
+        plus puissant. Il ne décide rien : il est mesuré ici, séance par séance, avec ce qu’il a appris sur vos autres
+        séances. Dans le tri éclair, il signale les photos où il n’est pas d’accord avec l’app.
       </p>
       {!c && (
         <>

@@ -148,3 +148,6 @@ d'exemples s'ajoute (~40 s par séance et par mode).
 (`src/engine/learning/twins.ts`), candidat « Formule + contexte (C-RADIO) » (vocabulaire `vocabRadio.generated.ts`, fabriqué
 par `tools/vocab/build_radio.py`, chargé seulement par le fil du Labo). Aucune bascule.
 Point 83 : Kumo, Kumo du Labo et C-RADIO n'attendent plus qu'un nouvel œil au travail (`eyeActive`), plus un œil fini.
+Point 84 : Kumo lit l'image avec C-RADIO (`config.kumo.eye`), C-RADIO passe sur chaque séance avant Kumo, avis de Kumo
+dans le tri éclair (étiquette quand il n'est pas d'accord, bilan photo par photo), calculs en coulisse arrêtés et repris
+quand l'app passe en arrière-plan (`pageHidden`).
