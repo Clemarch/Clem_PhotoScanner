@@ -151,3 +151,5 @@ Point 83 : Kumo, Kumo du Labo et C-RADIO n'attendent plus qu'un nouvel œil au t
 Point 84 : Kumo lit l'image avec C-RADIO (`config.kumo.eye`), C-RADIO passe sur chaque séance avant Kumo, avis de Kumo
 dans le tri éclair (étiquette quand il n'est pas d'accord, bilan photo par photo), calculs en coulisse arrêtés et repris
 quand l'app passe en arrière-plan (`pageHidden`).
+Point 85 : tri éclair plus clair, « App ✓/✕ » et « Kumo ✓/✕ » sur chaque photo (jaune : désaccord), raison de l'app et
+chances de Kumo sur la photo en grand, « Qui décide ? » (`?` de l'en-tête).

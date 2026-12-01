@@ -442,10 +442,38 @@ dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric
 .eclair-etat.garde { background: var(--ok); }
 .eclair-etat.jete { background: var(--alerte); }
 .eclair-loupe { position: absolute; left: 6px; bottom: 6px; width: 46px; height: 46px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); border: 1px solid rgba(255, 255, 255, 0.35); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; }
-.eclair-presque { position: absolute; left: 6px; top: 30px; font-size: 11px; font-weight: 600; color: #fff; background: rgba(10, 132, 255, 0.85); border-radius: 8px; padding: 2px 7px; }
-.eclair-kumo { position: absolute; right: 6px; top: 30px; font-size: 11px; font-weight: 600; color: #ffd60a; background: rgba(0, 0, 0, 0.66); border: 1px solid rgba(255, 214, 10, 0.55); border-radius: 8px; padding: 2px 7px; pointer-events: none; }
-.eclair-kumo.sous { top: 56px; }
-.loupe-kumo { margin: 6px 0 0; text-align: center; font-size: 13px; font-weight: 600; color: #ffd60a; }
+.eclair-presque { position: absolute; left: 4px; top: 28px; font-size: 11px; font-weight: 600; color: #fff; background: rgba(10, 132, 255, 0.85); border-radius: 8px; padding: 2px 7px; }
+/* Qui dit quoi, photo par photo (point 85) : l'app et Kumo, toujours affichés ; encadré jaune quand ils divergent. */
+.eclair-juges { position: absolute; top: 4px; right: 4px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; pointer-events: none; }
+.juge {
+  display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 11px; font-weight: 600;
+  color: rgba(255, 255, 255, 0.85); background: rgba(0, 0, 0, 0.62); border: 1px solid transparent; white-space: nowrap;
+}
+.juge i { font-style: normal; font-weight: 800; }
+.juge.garde i, .juge.garde svg { color: var(--ok); }
+.juge.jete i { color: var(--alerte); }
+.juge.differe { border-color: rgba(255, 255, 255, 0.5); color: #fff; }
+.juge.kumo.differe { border-color: var(--accent); color: var(--accent); background: rgba(0, 0, 0, 0.8); }
+.loupe-juges { padding: 2px 16px 0; display: flex; flex-direction: column; gap: 3px; font-size: 14px; line-height: 1.3; }
+.loupe-juges p { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.loupe-juges b { font-weight: 700; }
+.loupe-juges b.kumo { color: var(--accent); }
+.loupe-juges .vert { color: var(--ok); font-weight: 600; }
+.loupe-juges .rouge { color: var(--alerte); font-weight: 600; }
+.loupe-juges small { font-size: 13px; color: var(--doux); }
+.loupe-juges .desaccord { color: var(--accent); font-weight: 600; }
+.eclair-droite { display: flex; align-items: center; gap: 10px; }
+.eclair-aide-bouton { width: 30px; height: 30px; font-size: 16px; font-weight: 700; color: var(--doux); }
+.eclair-aide { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.6); display: flex; align-items: flex-end; animation: fondu 0.18s ease; }
+.eclair-aide-carte {
+  width: 100%; background: var(--carte); border-radius: 22px 22px 0 0; padding: 20px 18px calc(env(safe-area-inset-bottom) + 16px);
+  display: flex; flex-direction: column; gap: 14px;
+}
+.eclair-aide-carte h3 { margin: 0; font-size: 20px; }
+.eclair-aide-carte ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.eclair-aide-carte li { display: grid; grid-template-columns: 70px 1fr; gap: 10px; align-items: start; font-size: 15px; line-height: 1.35; }
+.eclair-aide-carte li > .juge, .eclair-aide-carte li > .eclair-etat { justify-self: center; margin-top: 1px; }
+.eclair-etat.mini { position: static; width: 24px; height: 24px; }
 .eclair-duel { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; margin-top: 4px; text-align: center; }
 .eclair-duel div { display: flex; flex-direction: column; }
 .eclair-duel strong { font-size: 26px; font-variant-numeric: tabular-nums; }

@@ -1613,6 +1613,27 @@ Demande de l'utilisateur (01/12) : C-RADIO (un œil) et Kumo (un juge) sont comp
   œil reprennent déjà d'eux-mêmes (point 73). Vérifié dans Chromium : passage en arrière-plan simulé pendant les calculs,
   Kumo calculé (œil C-RADIO) 78 s après la fin de l'analyse.
 
+### 85. Tri éclair : qui décide quoi, photo par photo (01/12)
+
+Retour de l'utilisateur (01/12) : « je ne comprends pas qui choisit (app, formule, Kumo) ni où sont les différences
+photo par photo ; les étiquettes apparaissent tantôt oui, tantôt non ». Les repères du point 84 n'apparaissaient qu'en
+cas de désaccord, et rien ne disait que les photos cochées sont la proposition de l'app.
+
+- **Sur chaque photo, toujours les deux avis**, en haut à droite : « App ✓ / ✕ » (★ pour sa meilleure) et, dès que
+  Kumo a fini, « Kumo ✓ / ✕ ». Quand ils divergent, l'étiquette de Kumo est encadrée en jaune. Le gros rond vert ou rouge
+  en bas reste **votre** choix (au départ, celui de l'app). L'étoile seule disparaît (dans « App ★ »). Les étiquettes
+  bleues raccourcies : « à trancher » (presque aussi bonne) et « par erreur ? ».
+- **Sur la photo en grand**, deux lignes : « L'app garde / supprime · sa raison » (le même texte que la visionneuse :
+  « Presque identique à la n° 12… ») et « Kumo garderait / supprimerait · chances d'être gardée : 72 % », avec « pas
+  d'accord avec l'app » quand c'est le cas.
+- **« Qui décide ? »** : trois lignes (l'app propose avec sa formule ; Kumo donne son avis sans rien cocher ; vous avez
+  le dernier mot), ouvertes d'office au premier tri éclair puis par le « ? » de l'en-tête (souvenir dans le navigateur,
+  sans conséquence s'il se perd). En-tête : « Kumo calcule… » tant qu'il n'a pas fini.
+- Fin du tri : « l'app (sa formule) » face à « Kumo (en essai) ».
+
+Rien ne change dans les décisions : l'app (la formule) reste aux commandes ; Kumo + C-RADIO à 68 % contre 66 % des
+paires dans le Labo (814 paires, +2,5 points, sous le seuil de +3 fixé pour proposer une bascule).
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.
