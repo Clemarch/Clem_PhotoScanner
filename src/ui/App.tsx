@@ -28,6 +28,7 @@ import {
   tooFast,
   type ChoiceRecord,
   type MediaItem,
+  type DayAnalysis,
   type PackAnalysis,
   type PoseLink,
   type PoseTask,
@@ -92,9 +93,6 @@ import { setBusy, watchForegroundUpdates } from '../platform/update';
 import { CRADIO_SET, ensureModels, KUMO_SET, modelsState, type ModelsState } from '../platform/storage/models';
 import { cradioRunning, runCradio, stopCradio, type CradioJob } from '../platform/vision/cradioRunner';
 import { backfillDefects, needsDefects } from './defectsBackfill';
-
-/** Rattrapage de C-RADIO : photos regardées d'affilée avant de laisser passer Kumo et le Labo (point 86). */
-const RADIO_BATCH = 150;
 import type { SavedSessionMeta } from '../platform/storage/sessionStore';
 import type { AnalyzeResult } from '../platform/image/types';
 import type { EyeProgress, Session } from './session';
@@ -143,6 +141,9 @@ const Onglet = memo(
   },
   (prev, next) => !prev.active && !next.active,
 );
+
+/** Rattrapage de C-RADIO : photos regardées d'affilée avant de laisser passer Kumo et le Labo (point 86). */
+const RADIO_BATCH = 150;
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -224,10 +225,16 @@ export function App() {
   // Photos de séance déjà confiées à C-RADIO (« séance|photo ») : une photo qu'il n'a pas su lire n'est pas reprise en boucle.
   const radioTried = useRef(new Set<string>());
   /** Photos de la séance que C-RADIO n'a pas encore regardées (photos analysées seulement, comme le nouvel œil). */
-  const sessionRadioIds = (s: Session): string[] =>
-    s.results
+  // C-RADIO 2 (point 86, ≈ 5 s par photo) : d'abord les photos que Kumo juge (poses d'au moins deux photos), pour que
+  // son avis arrive vite dans le tri éclair ; les photos seules suivent avec le rattrapage.
+  const dayRef = useRef<DayAnalysis | null>(null);
+  const sessionRadioIds = (s: Session): string[] => {
+    const judged = new Set(dayRef.current?.packs.flatMap((p) => p.poses.filter((x) => x.items.length >= 2).flatMap((x) => x.items.map((it) => it.id))) ?? []);
+    return s.results
       .filter((r) => r.item.kind === 'photo' && !r.item.isRaw && r.item.camera !== false && !r.diagnostic.error && !r.item.rdino && !radioTried.current.has(`${s.id}|${r.item.id}`))
+      .filter((r) => judged.size === 0 || judged.has(r.item.id))
       .map((r) => r.item.id);
+  };
   const radioKey = useRef<string | null>(null);
   // App passée en arrière-plan (autre app ouverte, écran verrouillé) : iOS endort les pages web, aucun calcul ne peut
   // continuer. Kumo et C-RADIO s'arrêtent proprement (rien n'est compté comme une panne, chaque résultat déjà obtenu
@@ -530,6 +537,7 @@ export function App() {
   const items = useMemo(() => session?.results.map((r) => r.item) ?? [], [session]);
   // Paquets toujours découpés selon ce que montrent les photos (utilisateur, 20/11 : l'interrupteur n'avait pas de sens).
   const day = useMemo(() => analyzeDay(items, gap, learned, joined, true, linkMap), [items, gap, learned, joined, linkMap]);
+  dayRef.current = day;
   // Ce que vos goûts appris changent dans cette séance (utilisateur, 26/11 : « je ne vois rien de mes goûts ») :
   // décisions comparées à celles de la formule seule. Calculé seulement quand le labo est ouvert.
   const tasteEffect = useMemo(() => {
@@ -882,6 +890,9 @@ export function App() {
     radioKey.current = key;
     void (async () => {
       const jobs: CradioJob[] = [];
+      // Séance gardée d'où vient chaque photo du rattrapage : ses lectures y sont aussi rangées (point 86), sinon la
+      // séance rouverte les referait.
+      const origin = new Map<string, { sid: string; id: string }>();
       // Photos de la séance ouverte, à partir de ses aperçus gardés (les mêmes que pour le rattrapage).
       const ownIds = new Set(own);
       const sessionId = session?.id ?? null;
@@ -898,6 +909,7 @@ export function App() {
             const k = photoKey(r.item);
             if (r.preview && missing.has(k) && jobs.length < RADIO_BATCH) {
               jobs.push({ key: k, image: r.preview, faces: radioFaces(r.item) });
+              origin.set(k, { sid: s.sessionId, id: r.item.id });
               missing.delete(k);
             }
           }
@@ -915,9 +927,12 @@ export function App() {
       }
       const items = new Map((sessionId ? (sessionRef.current?.results ?? []) : []).map((r) => [photoKey(r.item), r.item]));
       const unsaved = new Map<string, Pick<MediaItem, 'rclip' | 'rdino' | 'rface'>>();
+      const elsewhere = new Map<string, Map<string, Pick<MediaItem, 'rclip' | 'rdino' | 'rface'>>>();
       const flush = () => {
         if (sessionId && unsaved.size) void saveSessionRadio(sessionId, new Map(unsaved));
         unsaved.clear();
+        for (const [sid, m] of elsewhere) if (sid !== sessionId) void saveSessionRadio(sid, new Map(m));
+        elsewhere.clear();
       };
       setRadio((st) => ({ ...st, done: 0, total: jobs.length, running: true, error: null, msPerPhoto: null }));
       runCradio(
@@ -932,8 +947,13 @@ export function App() {
             if (item) {
               Object.assign(item, patch);
               unsaved.set(item.id, patch);
-              if (unsaved.size >= 5) flush();
             }
+            const from = origin.get(k);
+            if (from && from.sid !== sessionId) {
+              if (!elsewhere.has(from.sid)) elsewhere.set(from.sid, new Map());
+              elsewhere.get(from.sid)!.set(from.id, patch);
+            }
+            if (unsaved.size + [...elsewhere.values()].reduce((n, m) => n + m.size, 0) >= 5) flush();
             const existing = recordsRef.current.find((r) => r.key === k);
             if (existing) {
               setRecords((list) => list.map((r) => (r.key === k ? { ...r, ...patch } : r)));
