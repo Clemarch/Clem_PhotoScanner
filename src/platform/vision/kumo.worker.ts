@@ -3,9 +3,9 @@
 // séances et donne une probabilité « gardée » à chaque photo des poses de la séance. Il ne décide rien : le résultat
 // sert au rapport, puis au Labo (étape 2). Mémoire plafonnée à 1 Go comme le nouvel œil ; fil fermé à la fin.
 
-import { config, KUMO_COLUMNS, kumoBasis, kumoContextPoses, kumoContextTable, kumoPoseRows, pairAccuracy, type KumoPhoto, type PoseValidation, setRadioVocab } from '../../engine';
+import { config, KUMO_COLUMNS, kumoBasis, kumoContextPoses, kumoContextTable, kumoGuard, kumoPoseRows, pairAccuracy, type KumoPhoto, type PoseValidation, setRadioVocab } from '../../engine';
 import { VOCAB_RADIO } from '../../engine/learning/vocabRadio.generated';
-import { KUMO_SET, readModel } from '../storage/models';
+import { KUMO_SET, kumoFile, readModel } from '../storage/models';
 import { capSharedWasmMemory } from './eye';
 import { kumoEngine, loadKumo } from './kumoModel';
 
@@ -55,6 +55,9 @@ export interface KumoStats {
   kumoOk: number;
   formulaOk: number;
   pairs: number;
+  /** 2e tableau (point 86) : largeur, et photos ratées passées derrière les autres par le garde-fou. */
+  columns?: number;
+  guarded?: number;
 }
 
 export type KumoResponse =
@@ -87,11 +90,16 @@ scope.onmessage = async (event: MessageEvent<KumoRequest>) => {
     const tableMs = performance.now() - t0;
     const t1 = performance.now();
     const ort = await kumoEngine();
-    const model = await loadKumo(ort, async (stage) => {
-      const bytes = await readModel(base, `kumo/kumo_${stage}.onnx`, KUMO_SET.cache);
-      if (!bytes) throw new Error(`fichier kumo_${stage}.onnx pas encore téléchargé`);
-      return bytes;
-    });
+    const model = await loadKumo(
+      ort,
+      async (stage) => {
+        const bytes = await readModel(base, kumoFile(stage), KUMO_SET.cache);
+        if (!bytes) throw new Error(`fichier ${kumoFile(stage)} pas encore téléchargé`);
+        return bytes;
+      },
+      undefined,
+      KUMO_COLUMNS,
+    );
     const loadMs = performance.now() - t1;
     const t2 = performance.now();
     let prob: Float32Array;
@@ -101,9 +109,13 @@ scope.onmessage = async (event: MessageEvent<KumoRequest>) => {
       await model.release();
     }
     const runMs = performance.now() - t2;
-    const probabilities: [string, number][] = [];
+    const raw = new Map<string, number>();
     let i = 0;
-    for (const p of poses) for (const photo of p) probabilities.push([photo.key, prob[i++]!]);
+    for (const p of poses) for (const photo of p) raw.set(photo.key, prob[i++]!);
+    // Garde-fou (point 86) : une photo ratée selon la formule passe derrière les autres photos de sa pose.
+    const guardedMap = kumoGuard(poses, raw);
+    const guarded = [...guardedMap].filter(([k, v]) => v !== raw.get(k)).length;
+    const probabilities: [string, number][] = [...guardedMap];
     // Poses de cette séance déjà validées : Kumo face à la formule, sur les mêmes paires.
     const own = kumoContextPoses(validations, byKey, new Set(excluded)).filter((p) => p.sessionId === sessionId);
     const kumoScore = new Map(probabilities);
@@ -115,7 +127,7 @@ scope.onmessage = async (event: MessageEvent<KumoRequest>) => {
     );
     scope.postMessage({
       ok: true,
-      stats: { eye: basis?.eye, contextRows: context.labels.length, contextPoses: context.poses, sharedPoses: allContext.length - contextPoses.length, queryRows: query.length / KUMO_COLUMNS, tableMs, loadMs, runMs, memMB: wasmMB(), kumoOk: k.ok, formulaOk: f.ok, pairs: k.pairs },
+      stats: { eye: basis?.eye, contextRows: context.labels.length, contextPoses: context.poses, sharedPoses: allContext.length - contextPoses.length, queryRows: query.length / KUMO_COLUMNS, tableMs, loadMs, runMs, memMB: wasmMB(), kumoOk: k.ok, formulaOk: f.ok, pairs: k.pairs, columns: KUMO_COLUMNS, guarded },
       probabilities,
     } satisfies KumoResponse);
   } catch (e) {

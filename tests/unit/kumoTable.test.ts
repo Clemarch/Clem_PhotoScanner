@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEATURE_NAMES, KUMO_COLUMNS, kumoAbsolute, kumoLabJobs, strictPairs, kumoContextPoses, kumoContextTable, kumoPoseRows, pairAccuracy, principalAxes, pairId, type KumoPhoto, type PoseValidation } from '../../src/engine';
+import { FEATURE_NAMES, KUMO_COLUMNS, KUMO_COLUMNS_V1, kumoAbsolute, kumoLabJobs, strictPairs, kumoContextPoses, kumoContextTable, kumoPoseRows, pairAccuracy, principalAxes, pairId, type KumoPhoto, type PoseValidation } from '../../src/engine';
 
 const photo = (key: string, base: number, extra: Partial<KumoPhoto> = {}): KumoPhoto => ({
   key,
@@ -11,9 +11,10 @@ const photo = (key: string, base: number, extra: Partial<KumoPhoto> = {}): KumoP
 const validation = (id: string, sessionId: string, keys: string[], kept: string[], at = 0): PoseValidation =>
   ({ id, sessionId, keys, kept, proposed: kept, at, ms: 5000 }) as unknown as PoseValidation;
 
-describe('Kumo : tableau de 159 colonnes (point 79)', () => {
-  it('159 colonnes : 78 mesures relatives, 78 absolues, 3 repères', () => {
-    expect(KUMO_COLUMNS).toBe(159);
+describe('Kumo : tableau (points 79 et 86)', () => {
+  it('les 159 colonnes d’origine en tête : 78 mesures relatives, 78 absolues, 3 repères ; puis défauts et C-RADIO', () => {
+    expect(KUMO_COLUMNS_V1).toBe(159);
+    expect(KUMO_COLUMNS).toBe(301);
     const a = kumoAbsolute(photo('a', 0.7), null);
     expect(a).toHaveLength(78);
     expect(a[0]).toBeCloseTo(0.7);
@@ -25,8 +26,8 @@ describe('Kumo : tableau de 159 colonnes (point 79)', () => {
 
   it('relatif à la pose : écart à la moyenne, écart à la meilleure, rang, taille', () => {
     const rows = kumoPoseRows([photo('a', 0.6), photo('b', 0.8), photo('c', 0.7)], null);
-    expect(rows).toHaveLength(3 * 159);
-    const at = (r: number, c: number) => rows[r * 159 + c]!;
+    expect(rows).toHaveLength(3 * KUMO_COLUMNS);
+    const at = (r: number, c: number) => rows[r * KUMO_COLUMNS + c]!;
     expect(at(0, 0)).toBeCloseTo(-0.1); // 0,6 − moyenne 0,7
     expect(at(0, 78)).toBeCloseTo(0.6);
     expect(at(0, 156)).toBeCloseTo(-0.2); // écart à la meilleure
@@ -61,7 +62,7 @@ describe('Kumo : tableau de 159 colonnes (point 79)', () => {
     const table = kumoContextTable(poses, byKey, null, 2);
     // Plafond de 2 photos : seule la pose la plus récente (p2).
     expect(table.labels).toEqual(Int32Array.from([0, 1]));
-    expect(table.rows).toHaveLength(2 * 159);
+    expect(table.rows).toHaveLength(2 * KUMO_COLUMNS);
   });
 
   it('justesse sur les paires (égalité = ½)', () => {
@@ -129,6 +130,6 @@ describe('Kumo avec l’œil C-RADIO (point 84)', () => {
   it('l’empreinte de l’œil entre dans l’empreinte des calculs du Labo : changer d’œil les refait', () => {
     const byKey = new Map(['a', 'b', 'c', 'd'].map((k, i) => [k, photo(k, i / 10)]));
     const jobs = kumoLabJobs([validation('p1', 's1', ['a', 'b'], ['a'], 1), validation('p2', 's2', ['c', 'd'], ['d'], 2)], byKey);
-    expect(jobs.every((j) => j.fingerprint.startsWith('v3-radio|'))).toBe(true);
+    expect(jobs.every((j) => j.fingerprint.startsWith('v4-radio|'))).toBe(true);
   });
 });

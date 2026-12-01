@@ -10,7 +10,7 @@
 import { config } from '../config';
 import { FEATURE_NAMES, type ChoiceRecord } from '../types';
 import { decodeEmbedding } from './embeddingCodec';
-import { eyeVector, rankScore, trainRanker } from './ranker';
+import { eyeVector, radio2Vector, rankScore, trainRanker } from './ranker';
 import { unusable, type PoseValidation } from '../triage/calibration';
 import { trainPairNet } from './nn';
 import { contextScores, contextStats, faceTraits, radioContextScores, rankingIdeas } from './context';
@@ -274,6 +274,26 @@ export const LAB_CANDIDATES: readonly LabCandidate[] = [
       // Photo pas encore regardée par l'œil, ou rien appris : la formule.
       return (r) => {
         const x = model ? eyeVector(r, 'rclip') : null;
+        return x ? rankScore(model!, x) : config.lab.formulaScale * r.baseScore;
+      };
+    },
+  },
+  {
+    id: 'radio2',
+    label: 'C-RADIO 2 seul',
+    description: 'Comme « C-RADIO seul », avec ce que voit la 2e version : le résumé « DINOv2 » (formes, posture, détails fins) et la vue du plus grand visage : en essai.',
+    train: (pairs) => {
+      const usable = sample(
+        pairs.flatMap((p) => {
+          const keep = radio2Vector(p.keep);
+          const drop = radio2Vector(p.drop);
+          return keep && drop ? [{ keep, drop }] : [];
+        }),
+        config.lab.maxTrainPairs,
+      );
+      const model = usable.length > 0 ? trainRanker(usable) : null;
+      return (r) => {
+        const x = model ? radio2Vector(r) : null;
         return x ? rankScore(model!, x) : config.lab.formulaScale * r.baseScore;
       };
     },

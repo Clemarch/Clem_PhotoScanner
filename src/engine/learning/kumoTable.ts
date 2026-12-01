@@ -8,10 +8,18 @@
 // Puis, dans sa pose : les 78 mesures moins la moyenne de la pose, les 78 mesures telles quelles, et 3 repères
 // (écart de note à la meilleure de la pose, rang de la note de 0 à 1, nombre de photos de la pose). Total 159.
 // Jamais la place dans la rafale (utilisateur, 27/11).
-// L'ordre des colonnes est figé dans les fichiers ONNX de Kumo : tout changement demande un nouvel export.
+//
+// 2e tableau (point 86) : les 159 colonnes d'origine, à la même place, puis la fiche des défauts vus par la formule
+// (`defects.ts` : photo ratée, yeux fermés, visage coupé, bougé, gestes…), telle quelle puis en écart à la moyenne de la
+// pose pour les mesures (pas pour les simples oui/non). Les fichiers ONNX du point 86 acceptent toute largeur ; ceux
+// d'origine (essai des moteurs) restent à 159. Enfin ce que C-RADIO donne en plus (`radioSkills.ts`) : résumé « DINOv2 »,
+// vue du plus grand visage, et les défauts qu'il a appris à reconnaître auprès de la formule ; tels quels et en écart à
+// la pose.
 
 import { config } from '../config';
 import { FEATURE_NAMES, type ChoiceRecord } from '../types';
+import { DEFECT_COUNT, DEFECT_NAMES, decodeDefects } from './defects';
+import { RADIO_BLOCK, radioBasis, radioColumns, type RadioBasis } from './radioSkills';
 import { contextScores, faceTraits, radioContextScores } from './context';
 import { decodeEmbedding } from './embeddingCodec';
 import { mulberry32 } from './engineBench';
@@ -19,11 +27,15 @@ import { pairId, redundantPairs } from './twins';
 import { unusable, type PoseValidation } from '../triage/calibration';
 
 /** Ce que Kumo lit d'une photo (une fiche de choix, ou une photo de la séance pas encore choisie). */
-export type KumoPhoto = Pick<ChoiceRecord, 'key' | 'features' | 'baseScore' | 'emo' | 'clip' | 'fclip' | 'rclip'>;
+export type KumoPhoto = Pick<ChoiceRecord, 'key' | 'features' | 'baseScore' | 'emo' | 'clip' | 'fclip' | 'rclip' | 'dfx' | 'rdino' | 'rface'>;
 export type KumoEye = 'radio' | 'siglip';
 
 export const KUMO_ABSOLUTE = 1 + FEATURE_NAMES.length + 6 + 21 + 16 + 16;
-export const KUMO_COLUMNS = 2 * KUMO_ABSOLUTE + 3;
+/** Largeur du tableau d'origine (points 79 à 85). */
+export const KUMO_COLUMNS_V1 = 2 * KUMO_ABSOLUTE + 3;
+/** Valeurs de la fiche des défauts reprises aussi en écart à la pose : décision de la formule, photo ratée, et mesures. */
+const DEFECT_RELATIVE: readonly number[] = DEFECT_NAMES.flatMap((n, i) => (/^(ratee|veto|app-|yeux-|regard-|parle-|sourire-|expression-|visages-vus|masquage|devant|lumiere|peau|bords|bouge|technique|note|geste|main)/.test(n) ? [i] : []));
+export const KUMO_COLUMNS = KUMO_COLUMNS_V1 + DEFECT_COUNT + DEFECT_RELATIVE.length + 2 * RADIO_BLOCK;
 const PCS = 16;
 
 /** Repère commun aux lignes de contexte et aux photos à juger : deux résumés par ACP, appris sans les décisions. */
@@ -37,6 +49,8 @@ export interface KumoBasis {
   clipMean: Float64Array;
   /** 16 directions × taille de l'empreinte (768 pour SigLIP 2, 1152 pour C-RADIO). */
   clipAxes: Float64Array[];
+  /** Ce que C-RADIO donne en plus (point 86) ; null s'il n'a vu presque aucune photo. */
+  radio?: RadioBasis | null;
 }
 
 function unitClip(p: Pick<KumoPhoto, 'clip' | 'rclip'>, eye: KumoEye): Float64Array | null {
@@ -164,11 +178,13 @@ function eyeIdeas(p: Pick<KumoPhoto, 'key' | 'clip' | 'rclip'>, eye: KumoEye): F
  * Repère des deux résumés, appris sur toutes les photos regardées par l'œil (contexte et séance à juger : aucune
  * décision n'y entre). Null si moins de 20 photos ont une empreinte.
  */
-export function kumoBasis(photos: Iterable<Pick<KumoPhoto, 'key' | 'clip' | 'rclip'>>, eye: KumoEye = config.kumo.eye): KumoBasis | null {
+export function kumoBasis(photos: Iterable<KumoPhoto>, eye: KumoEye = config.kumo.eye): KumoBasis | null {
   const ctx: Float64Array[] = [];
   const clips: Float64Array[] = [];
   const seen = new Set<string>();
+  const all = new Map<string, KumoPhoto>();
   for (const p of photos) {
+    if (!all.has(p.key)) all.set(p.key, p);
     if (seen.has(p.key)) continue;
     const c = unitClip(p, eye);
     const s = eyeIdeas(p, eye);
@@ -190,7 +206,8 @@ export function kumoBasis(photos: Iterable<Pick<KumoPhoto, 'key' | 'clip' | 'rcl
   const ctxZ = ctx.map((r) => r.map((x, j) => (x - ctxMean[j]!) / ctxSd[j]!));
   const clipMean = meanOf(clips);
   const clipC = clips.map((r) => r.map((x, j) => x - clipMean[j]!));
-  return { eye, ctxMean, ctxSd, ctxAxes: principalAxes(ctxZ, PCS, 7), clipMean, clipAxes: principalAxes(clipC, PCS, 11) };
+  const radio = eye === 'radio' ? radioBasis([...all.values()], principalAxes) : null;
+  return { eye, ctxMean, ctxSd, ctxAxes: principalAxes(ctxZ, PCS, 7), clipMean, clipAxes: principalAxes(clipC, PCS, 11), radio };
 }
 
 /** Les 78 mesures absolues d'une photo (cases vides : NaN, que Kumo complète lui-même). */
@@ -230,21 +247,19 @@ export function kumoPoseRows(photos: readonly KumoPhoto[], basis: KumoBasis | nu
   const n = photos.length;
   const A = KUMO_ABSOLUTE;
   const abs = photos.map((p) => kumoAbsolute(p, basis));
-  const mean = new Float64Array(A);
-  const count = new Float64Array(A);
-  for (const x of abs)
-    for (let j = 0; j < A; j++)
-      if (!Number.isNaN(x[j]!)) {
-        mean[j]! += x[j]!;
-        count[j]!++;
-      }
-  for (let j = 0; j < A; j++) mean[j] = count[j] ? mean[j]! / count[j]! : NaN;
+  const mean = columnMeans(abs, A);
   const base = photos.map((p) => p.baseScore);
   const best = Math.max(...base);
   // Rang de la note (0 = la meilleure), à égalité dans l'ordre des photos.
   const order = base.map((b, i) => [b, i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
   const rank = new Array<number>(n);
   order.forEach(([, i], r) => (rank[i] = r));
+  // Fiche des défauts (point 86) : cases vides si la photo n'en a pas encore (Kumo les complète).
+  const dfx = photos.map((p) => decodeDefects(p.dfx) ?? new Float32Array(DEFECT_COUNT).fill(NaN));
+  const dMean = columnMeans(dfx, DEFECT_COUNT);
+  const radio = photos.map((p) => radioColumns(p, basis?.radio ?? null));
+  const rMean = columnMeans(radio, RADIO_BLOCK);
+  const R0 = KUMO_COLUMNS_V1 + DEFECT_COUNT + DEFECT_RELATIVE.length;
   const out = new Float32Array(n * KUMO_COLUMNS);
   abs.forEach((x, i) => {
     const o = i * KUMO_COLUMNS;
@@ -253,7 +268,48 @@ export function kumoPoseRows(photos: readonly KumoPhoto[], basis: KumoBasis | nu
     out[o + 2 * A] = base[i]! - best;
     out[o + 2 * A + 1] = rank[i]! / Math.max(1, n - 1);
     out[o + 2 * A + 2] = n;
+    const d = dfx[i]!;
+    out.set(d, o + KUMO_COLUMNS_V1);
+    DEFECT_RELATIVE.forEach((j, k) => (out[o + KUMO_COLUMNS_V1 + DEFECT_COUNT + k] = d[j]! - dMean[j]!));
+    const rc = radio[i]!;
+    out.set(rc, o + R0);
+    for (let j = 0; j < RADIO_BLOCK; j++) out[o + R0 + RADIO_BLOCK + j] = rc[j]! - rMean[j]!;
   });
+  return out;
+}
+
+/** Moyenne de chaque colonne sur les photos qui ont la mesure (NaN si aucune). */
+function columnMeans(rows: readonly Float32Array[], width: number): Float64Array {
+  const mean = new Float64Array(width);
+  const count = new Float64Array(width);
+  for (const x of rows)
+    for (let j = 0; j < width; j++)
+      if (!Number.isNaN(x[j]!)) {
+        mean[j]! += x[j]!;
+        count[j]!++;
+      }
+  for (let j = 0; j < width; j++) mean[j] = count[j] ? mean[j]! / count[j]! : NaN;
+  return mean;
+}
+
+/**
+ * Garde-fou de Kumo (point 86) : dans une pose où au moins une photo n'est pas ratée, une photo que la formule juge
+ * ratée (yeux fermés, visage coupé, bougé…) passe derrière toutes les autres et n'est pas gardée. Mesuré le 01/12 sur
+ * 818 paires (chaque séance jugée avec les autres) : Kumo préférait une photo ratée dans 11 des 34 paires où c'était
+ * possible, 0 avec le garde-fou, et gagne un point. Sans fiche des défauts : rien ne change.
+ */
+export function kumoGuard(poses: readonly (readonly KumoPhoto[])[], probs: ReadonlyMap<string, number>): Map<string, number> {
+  const out = new Map(probs);
+  for (const pose of poses) {
+    const failed = failedPhoto;
+    const good = pose.filter((p) => !failed(p) && probs.has(p.key));
+    if (good.length === 0 || good.length === pose.length) continue;
+    const floor = Math.min(...good.map((p) => probs.get(p.key)!));
+    for (const p of pose) {
+      const v = probs.get(p.key);
+      if (v !== undefined && failed(p)) out.set(p.key, Math.min(v, floor * 0.99, config.kumo.keepThreshold * 0.99));
+    }
+  }
   return out;
 }
 
@@ -354,6 +410,33 @@ export function strictPairs(poses: readonly KumoContextPose[], score: ReadonlyMa
   return { right, total };
 }
 
+/** Photo ratée selon la formule (fiche des défauts : ratée ou écartée d'office). */
+export function failedPhoto(p: Pick<KumoPhoto, 'dfx'> | undefined): boolean {
+  const d = decodeDefects(p?.dfx);
+  return !!d && (d[0] === 1 || d[1] === 1);
+}
+
+/**
+ * Erreurs évitables (point 86) : paires (gardée, supprimée) où la supprimée est ratée selon la formule et la gardée ne
+ * l'est pas ; une erreur quand le juge met la ratée devant (ou à égalité).
+ */
+export function avoidablePairs(poses: readonly KumoContextPose[], score: ReadonlyMap<string, number>, byKey: ReadonlyMap<string, Pick<KumoPhoto, 'dfx'>>): { errors: number; total: number } {
+  let errors = 0;
+  let total = 0;
+  for (const p of poses)
+    for (const a of p.keys)
+      if (p.kept.has(a) && !failedPhoto(byKey.get(a)))
+        for (const b of p.keys) {
+          if (p.kept.has(b) || p.skip?.has(pairId(a, b)) || !failedPhoto(byKey.get(b))) continue;
+          const sa = score.get(a);
+          const sb = score.get(b);
+          if (sa === undefined || sb === undefined) continue;
+          total++;
+          if (sb >= sa) errors++;
+        }
+  return { errors, total };
+}
+
 /** Un calcul du Labo pour Kumo (étape 2, point 80) : une séance testée, avec les exemples permis. */
 export interface KumoLabJob {
   sessionId: string;
@@ -374,6 +457,11 @@ export function kumoLabJobs(validations: readonly PoseValidation[], byKey: Reado
   const hasPair = (p: KumoContextPose) => p.keys.some((k) => p.kept.has(k)) && p.keys.some((k) => !p.kept.has(k));
   const sessions = [...new Set(poses.filter(hasPair).map((p) => p.sessionId))].sort();
   const jobs: KumoLabJob[] = [];
+  // Avancement des rattrapages (fiche des défauts, C-RADIO 2) : à mi-chemin puis presque fini, tout est recalculé une fois.
+  const level = (share: number) => (share >= 0.9 ? 2 : share >= 0.5 ? 1 : 0);
+  const photos = [...new Set(poses.flatMap((p) => p.keys))].map((k) => byKey.get(k));
+  const share = (has: (p: KumoPhoto) => boolean) => (photos.length ? photos.filter((p) => p && has(p)).length / photos.length : 0);
+  const coverage = `d${level(share((p) => !!p.dfx))}r${level(share((p) => !!p.rdino))}`;
   sessions.forEach((s, i) => {
     const test = poses.filter((p) => p.sessionId === s);
     const keys = new Set(test.flatMap((p) => p.keys));
@@ -383,9 +471,10 @@ export function kumoLabJobs(validations: readonly PoseValidation[], byKey: Reado
       const context = poses.filter((p) => p.sessionId !== s && (mode === 'honest' || before.has(p.sessionId)) && usable(p));
       // Empreinte : la séance testée (ses poses) et le nombre de séances d'exemples. Des poses ajoutées à une autre
       // séance déjà présente ne relancent pas tout (calcul de ~40 s par séance) ; une nouvelle séance, si. « v2 » : paires
-      // « doublon d'une gardée » écartées (point 82) ; « v3-œil » : œil de Kumo (point 84). Recalculés une fois.
+      // « doublon d'une gardée » écartées (point 82) ; « v3-œil » : œil de Kumo (point 84) ; « v4 » : 2e tableau, fiche des
+      // défauts, C-RADIO 2 et garde-fou (point 86). Recalculés une fois.
       const sessionsIn = new Set(context.map((p) => p.sessionId)).size;
-      jobs.push({ sessionId: s, mode, test, context, fingerprint: `v3-${config.kumo.eye}|${mode}|${s}|${test.length}:${test.reduce((n, p) => n + p.keys.length, 0)}|${sessionsIn}` });
+      jobs.push({ sessionId: s, mode, test, context, fingerprint: `v4-${config.kumo.eye}|${mode}|${s}|${test.length}:${test.reduce((n, p) => n + p.keys.length, 0)}|${sessionsIn}|${coverage}` });
     }
   });
   return jobs;

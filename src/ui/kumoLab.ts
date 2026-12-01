@@ -1,7 +1,7 @@
 // Kumo dans le Labo (jalon 9, étape 2, point 80) : ses résultats, gardés séance par séance, mis sous la forme d'un
 // candidat du Labo. Il n'apparaît qu'une fois toutes les séances calculées (avant : progression seulement).
 
-import { config, kumoLabJobs, type ChoiceRecord, type LabCandidateResult, type LabResult, type PoseValidation } from '../engine';
+import { config, KUMO_COLUMNS, kumoLabJobs, type ChoiceRecord, type LabCandidateResult, type LabResult, type PoseValidation } from '../engine';
 import type { KumoLabItem } from '../platform/vision/kumoRunner';
 
 export const KUMO_ID = 'kumo';
@@ -14,6 +14,8 @@ export interface KumoLabView {
   fallbacks: number;
   /** Kumo bat nettement la formule (même règle que les autres candidats : +3 points sur 300 paires). */
   wins: boolean;
+  /** Erreurs évitables (point 86) : paires où Kumo met devant une photo ratée selon la formule, sur `total`. */
+  avoid: { errors: number; total: number } | null;
 }
 
 export function kumoLabView(
@@ -25,7 +27,7 @@ export function kumoLabView(
 ): KumoLabView {
   const jobs = kumoLabJobs(validations, new Map(records.map((r) => [r.key, r])), excluded);
   const found = jobs.map((j) => items[j.fingerprint]).filter((x): x is KumoLabItem => !!x);
-  const view: KumoLabView = { candidate: null, done: found.length, total: jobs.length, fallbacks: 0, wins: false };
+  const view: KumoLabView = { candidate: null, done: found.length, total: jobs.length, fallbacks: 0, wins: false, avoid: null };
   if (!jobs.length || found.length < jobs.length) return view;
   const formula = lab.candidates.find((c) => c.id === 'formule');
   const pick = (mode: KumoLabItem['mode'], s: string, fallback: { right: number; total: number } | undefined) => {
@@ -36,10 +38,13 @@ export function kumoLabView(
   const curve = lab.sessions.map((s) => pick('curve', s, formula?.curve.find((b) => b.sessionId === s)));
   const honest = bySession.reduce((a, b) => ({ right: a.right + b.right, total: a.total + b.total }), { right: 0, total: 0 });
   view.fallbacks = found.filter((x) => x.mode === 'honest' && x.fallback).length;
+  const honestItems = found.filter((x) => x.mode === 'honest' && !x.fallback && x.avoidTotal !== undefined);
+  if (honestItems.length)
+    view.avoid = honestItems.reduce((a, x) => ({ errors: a.errors + (x.kumoAvoid ?? 0), total: a.total + (x.avoidTotal ?? 0) }), { errors: 0, total: 0 });
   view.candidate = {
     id: KUMO_ID,
     label: 'Kumo',
-    description: 'Juge de NVIDIA qui apprend vos choix d’un coup, sur les mesures de la formule et ce que voit C-RADIO, l’œil le plus puissant (159 mesures par photo).',
+    description: `Juge de NVIDIA qui apprend vos choix d’un coup, sur les mesures de la formule, les défauts qu’elle a vus et ce que voit C-RADIO, l’œil le plus puissant (${KUMO_COLUMNS} mesures par photo). Il ne garde jamais une photo ratée quand une autre est correcte.`,
     honest,
     bySession,
     curve,

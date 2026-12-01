@@ -1,5 +1,6 @@
 # Corrigé de l'essai des moteurs (étape 0, jalon 9) : tableau et image synthétiques, générés par la même formule
 # qu'en TypeScript (src/engine/learning/engineBench.ts), et réponses attendues calculées ici avec onnxruntime (CPU).
+# Point 86 : fichiers de la 2e version (Kumo à largeur libre, colonnes regroupées par l'app ; C-RADIO 2 à 336 × 336).
 import json, math, sys, numpy as np, onnxruntime as ort
 sys.path.insert(0,'.')
 from myprep import standardize, clipsigma
@@ -26,17 +27,19 @@ def image(S=256):
     yy,xx=np.mgrid[0:S,0:S].astype(np.float64)
     return np.stack([0.5+0.5*np.sin(0.07*xx*(c+1)+0.05*yy*(3-c)) for c in range(3)])[None].astype(np.float32)
 X,y=table(); a,b=standardize(X[:RT],X[RT:]); a,b=clipsigma(a,b); x=np.concatenate([a,b]).astype(np.float32); yc=y[:RT]
-K,CH,CC=4,64,16; d='../kx/staged_q8'
+K,CH,CC=4,64,16; d=sys.argv[1] if len(sys.argv)>1 else '../kx/kumo2h'; G=3
 S={n:ort.InferenceSession(f'{d}/{n}.onnx',providers=['CPUExecutionProvider']) for n in ['embed','addy','head']+[f'induce{i}' for i in range(4)]+[f'layerh{i}' for i in range(4)]}
 im=np.nanmean(x[:RT],0,keepdims=True); im=np.where(np.isnan(im),0,im).astype(np.float32)
-st=np.concatenate([S['embed'].run(None,{'x':x[i:i+CH],'impute_mean':im})[0] for i in range(0,len(x),CH)])
+miss=np.isnan(x); xi=np.where(miss,im,x).astype(np.float32); gi=np.array([[(c+(2**g-1))%C for g in range(G)] for c in range(C)])
+xg=xi[:,gi]; mg=miss[:,gi].astype(np.float32)
+st=np.concatenate([S['embed'].run(None,{'xg':xg[i:i+CH],'mg':mg[i:i+CH]})[0] for i in range(0,len(x),CH)])
 st[:RT]=np.concatenate([S['addy'].run(None,{'st':st[i:min(i+CH,RT)],'y':yc[i:min(i+CH,RT)]})[0] for i in range(0,RT,CH)])
 for l in range(4):
     ctxT=np.ascontiguousarray(st[:RT,K:].transpose(1,0,2))
     H=np.concatenate([S[f'induce{l}'].run(None,{'ctxt':ctxT[c:c+CC]})[0] for c in range(0,C,CC)])
     st=np.concatenate([S[f'layerh{l}'].run(None,{'st':st[j:j+CH],'h':H})[0] for j in range(0,len(st),CH)])
 lo=S['head'].run(None,{'rows':st,'y':yc})[0][:, :2]; p=1/(1+np.exp(lo[:,0]-lo[:,1]))
-rad=ort.InferenceSession('../radio/radio_b_256_q8pc.onnx',providers=['CPUExecutionProvider']).run(None,{'pixels':image()})[1][0]
+rad=ort.InferenceSession(sys.argv[2] if len(sys.argv)>2 else '../radio/radio2_336_fc2.onnx',providers=['CPUExecutionProvider']).run(None,{'pixels':image(336)})[0][0]
 acc=float(((p>0.5)==y[RT:]).mean())
 json.dump({'kumo':[round(float(v),5) for v in p],'radio':[round(float(v),6) for v in rad],'kumoAccuracy':acc},open('reference.json','w'))
 print('kumo probs',p[:4].round(3),'accuracy vs synthetic labels',acc,'radio norm',np.linalg.norm(rad))

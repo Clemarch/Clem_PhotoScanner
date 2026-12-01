@@ -49,6 +49,31 @@ export function eyeVector(r: ChoiceRecord, field: 'clip' | 'rclip' = 'clip'): nu
   ];
 }
 
+/**
+ * C-RADIO 2 (point 86) : mesures de la formule, émotions, résumé « DINOv2 » de l'image entière et vue du plus grand
+ * visage (zéros et repère 0 sans visage). Null si la 2e version de C-RADIO n'a pas vu la photo.
+ */
+export function radio2Vector(r: ChoiceRecord): number[] | null {
+  const dino = decodeEmbedding(r.rdino);
+  if (!dino || dino.length !== config.ranker.radioDinoDims) return null;
+  const face = decodeEmbedding(r.rface?.[0]);
+  const hasFace = !!face && face.length === config.ranker.radioDinoDims;
+  const c = config.ranker;
+  const unit = (v: Int8Array) => {
+    const n = Math.hypot(...v) || 1;
+    return Array.from(v, (x) => (x / n) * c.clipScale);
+  };
+  const emo = r.emo && r.emo.length === 6 ? r.emo : null;
+  return [
+    ...FEATURE_NAMES.map((name) => r.features[name] ?? 0.5),
+    ...(emo ?? [0, 0, 0, 0, 0, 0]),
+    emo ? 1 : 0,
+    ...unit(dino),
+    hasFace ? 1 : 0,
+    ...(hasFace ? unit(face) : new Array<number>(config.ranker.radioDinoDims).fill(0)),
+  ];
+}
+
 export interface RankerModel {
   w: number[];
 }

@@ -281,20 +281,26 @@ export async function updateSessionMeasures(sessionId: string, results: readonly
   }
 }
 
+/** Écritures des lectures de C-RADIO, une à la fois (deux écritures croisées sur une même séance en perdraient une). */
+let radioWrites: Promise<void> = Promise.resolve();
+
 /**
- * Empreintes C-RADIO des photos d'une séance (point 84), gardées avec elle : une reprise ou une réouverture ne les
- * recalcule pas. Rien ne change d'autre ; rien si la séance a été effacée entre-temps.
+ * Lectures de C-RADIO des photos d'une séance (points 84 et 86), gardées avec elle : une reprise ou une réouverture ne
+ * les recalcule pas. Rien ne change d'autre ; rien si la séance a été effacée entre-temps.
  */
-export async function saveSessionRadio(sessionId: string, rclips: ReadonlyMap<string, string>): Promise<void> {
-  if (rclips.size === 0) return;
-  try {
-    await updateFull(sessionId, (record) => ({
-      ...record,
-      results: record.results.map((r) => (rclips.has(r.item.id) ? { ...r, item: { ...r.item, rclip: rclips.get(r.item.id)! } } : r)),
-    }));
-  } catch {
-    // Facultatif : au pire, C-RADIO regardera ces photos une nouvelle fois.
-  }
+export function saveSessionRadio(sessionId: string, radio: ReadonlyMap<string, Pick<MediaItem, 'rclip' | 'rdino' | 'rface'>>): Promise<void> {
+  if (radio.size === 0) return Promise.resolve();
+  radioWrites = radioWrites.then(async () => {
+    try {
+      await updateFull(sessionId, (record) => ({
+        ...record,
+        results: record.results.map((r) => (radio.has(r.item.id) ? { ...r, item: { ...r.item, ...radio.get(r.item.id)! } } : r)),
+      }));
+    } catch {
+      // Facultatif : au pire, C-RADIO regardera ces photos une nouvelle fois.
+    }
+  });
+  return radioWrites;
 }
 
 export async function saveSessionSettings(sessionId: string, settings: SessionSettings): Promise<void> {

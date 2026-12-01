@@ -28,35 +28,48 @@ export interface ModelSet {
 
 export const EYE_SET: ModelSet = { cache: MODEL_CACHE, family: 'nouvel-oeil-', files: EYE_MODELS };
 
-/** Kumo Tabular découpé en 11 étapes (jalon 9, licence OpenMDW-1.1), 60 Mo. */
+/**
+ * Kumo Tabular découpé en 11 étapes (jalon 9, licence OpenMDW-1.1). 2e version (point 86) : largeur du tableau libre
+ * (les colonnes sont regroupées par l'app) et petites étapes gardées en pleine précision (la compression 8 bits de
+ * toutes les étapes écartait ses avis de ceux de l'original : ressemblance 0,93 ; 0,999 maintenant). La dernière étape,
+ * 56 Mo, ne change pas : reprise de l'ancienne version sans être retéléchargée.
+ */
 const KUMO_FILES: readonly ModelFile[] = [
-    { file: 'kumo/kumo_embed.onnx', bytes: 428_333, sha256: 'bd64e962c88c9350f86da86a6d8f2c49714d150c48fea53d19b00507cdcc6f44' },
-    { file: 'kumo/kumo_addy.onnx', bytes: 10_545, sha256: '001f7f8dcd87eb8ed3c5b34a0cad0acabcf2cc243b3036e592429ab755906c7f' },
-    { file: 'kumo/kumo_induce0.onnx', bytes: 498_300, sha256: 'e8cead1414095e1cf0c0b1026426a3372bc898c39d2099d01c0e4d7c9f4c6e29' },
-    { file: 'kumo/kumo_induce1.onnx', bytes: 498_300, sha256: '31efb417103205214469ae4f16343398a58be1d7bc74ac639316e035192b46fe' },
-    { file: 'kumo/kumo_induce2.onnx', bytes: 498_300, sha256: '5a72140b23641ae3b3ec464499368365aff0523c786ae7b25f3fc2d204fdb4b1' },
-    { file: 'kumo/kumo_induce3.onnx', bytes: 498_300, sha256: '3491c60cb7fa36caaf35e17040fddeacfd6bd157ab943ae79102a229afe87368' },
-    { file: 'kumo/kumo_layerh0.onnx', bytes: 920_913, sha256: '66eb6bc65a70e100a34ef984c151ab449f444534bfa026decdff9434165ee8a6' },
-    { file: 'kumo/kumo_layerh1.onnx', bytes: 920_913, sha256: '8db82d73c17cfb811cc3a736a3a8b66ff474a157a26aea3817bb77e776415849' },
-    { file: 'kumo/kumo_layerh2.onnx', bytes: 920_913, sha256: '05e7ab865b7875a07125db9554e4226ebabc2a26872ed018e52e91dbdc7137a1' },
-    { file: 'kumo/kumo_layerh3.onnx', bytes: 919_743, sha256: 'f626312f66dd43b51b1d951ec1794ba33805f5a60200605e054582c5230b75a6' },
+    { file: 'kumo2/kumo2_embed.onnx', bytes: 47_829, sha256: '93df33c7441f8efd0db2aa4296f632b6d37c22737d1545bddd379e415a57af4c' },
+    { file: 'kumo2/kumo2_addy.onnx', bytes: 10_564, sha256: 'ad2da442eefa9cd1036c99c301b3dba8b9320564f9db44a0d3b3d42e6674db68' },
+    { file: 'kumo2/kumo2_induce0.onnx', bytes: 747_914, sha256: 'be3210c934429df0f7cf76f57062c1c1a975cbf0bb8e81f232c65f690ee616a9' },
+    { file: 'kumo2/kumo2_induce1.onnx', bytes: 747_914, sha256: 'f2eff5b9bd33fd26e133b768f3a0f69d74217ff548726d29f5d93d12f5c28f19' },
+    { file: 'kumo2/kumo2_induce2.onnx', bytes: 747_914, sha256: 'cde8dc07d8b0b33353a37e1f8d1e81d17c35436966a6709c33b6e5005bbf83f0' },
+    { file: 'kumo2/kumo2_induce3.onnx', bytes: 747_914, sha256: '822ab6718e6d83560f0d20f08c13330e3e07462b5057214841fe20eb1f11c04c' },
+    { file: 'kumo2/kumo2_layerh0.onnx', bytes: 1_445_755, sha256: '81fc320f32068c8e8d5e3e28ac68b4461c49b55268b172d6d4fc0ca7bf293f50' },
+    { file: 'kumo2/kumo2_layerh1.onnx', bytes: 1_445_755, sha256: '7fa3cd74db9d05714d3f420a6e3e260216bc6cf1a6658cf665d3873a76b5fed7' },
+    { file: 'kumo2/kumo2_layerh2.onnx', bytes: 1_445_755, sha256: 'b3652c777bd86516e3f4c4f1a6730df1238d35ce428600a8a1ed19b4642be2e1' },
+    { file: 'kumo2/kumo2_layerh3.onnx', bytes: 1_461_435, sha256: 'a700b100a82d3c4204122031d60563cae4e1309f6e52388024d277731968f42a' },
     { file: 'kumo/kumo_head.onnx', bytes: 55_726_848, sha256: '021c07b690c538fd5ff2042533c874a55171d04b997a1edb244c2b3c2fba3b19' },
 ];
+
+/** Nom du fichier d'une étape de Kumo. */
+export const kumoFile = (stage: string): string => (stage === 'head' ? 'kumo/kumo_head.onnx' : `kumo2/kumo2_${stage}.onnx`);
 
 /**
  * Kumo en coulisse (jalon 9, étape 1, point 79) : téléchargé après les modèles du nouvel œil, dans son propre cache ;
  * l'essai des moteurs garde sa copie à part (effaçable sans toucher à celle-ci).
  */
-export const KUMO_SET: ModelSet = { cache: 'kumo-v1', family: 'kumo-', files: KUMO_FILES };
+export const KUMO_SET: ModelSet = { cache: 'kumo-v2', family: 'kumo-', files: KUMO_FILES };
 
-/** C-RADIOv3-B (NVIDIA Open Model License), image de 256 × 256, en deux morceaux (GitHub refuse plus de 100 Mo). */
+/**
+ * C-RADIOv3-B (NVIDIA Open Model License), 2e version (point 86) : image de 336 × 336 où la photo entre sans être
+ * déformée, trois lectures (façon SigLIP 2, « DINOv2 », zones de l'image), compression qui garde les couches sensibles
+ * en pleine précision (ressemblance à l'original 0,99 au lieu de 0,87 à 0,98). Trois morceaux (GitHub refuse plus de 100 Mo).
+ */
 const CRADIO_FILES: readonly ModelFile[] = [
-    { file: 'cradio/cradio_b256.onnx.part0', bytes: 75_000_000, sha256: 'f4e615307b4bc66f005102622320d6ec6edcd3027e70e6101a909f6e993fff2c' },
-    { file: 'cradio/cradio_b256.onnx.part1', bytes: 70_595_764, sha256: '3b80ac9fd1e72afd026add0e14d89a3b1c12d0d82ec3c1adb1a60dbf5b7332db' },
+    { file: 'cradio2/cradio2_336.onnx.part0', bytes: 95_000_000, sha256: '8652e5b40c02a7ebfd95cc344c54f97732427ef4afecbfd9b87853b33f0de3c2' },
+    { file: 'cradio2/cradio2_336.onnx.part1', bytes: 95_000_000, sha256: '6f9d18a16dc148fc62e4d8ff068f17c0c3c11e7da29ad4fa5a1da776730b6c9f' },
+    { file: 'cradio2/cradio2_336.onnx.part2', bytes: 40_507_705, sha256: '44a9fa5b2da7beb147f94972cfa3a1a201d45f10f7a1554077e8011129f68729' },
 ];
 
-/** C-RADIO en coulisse (jalon 9, étape 3, point 81) : téléchargé après Kumo, dans son propre cache (146 Mo). */
-export const CRADIO_SET: ModelSet = { cache: 'cradio-v1', family: 'cradio-', files: CRADIO_FILES };
+/** C-RADIO en coulisse (jalon 9, étape 3, point 81) : téléchargé après Kumo, dans son propre cache (230 Mo). */
+export const CRADIO_SET: ModelSet = { cache: 'cradio-v2', family: 'cradio-', files: CRADIO_FILES };
 
 /**
  * Essai des nouveaux moteurs (jalon 9, étape 0, point 78) : Kumo Tabular découpé en 11 étapes, C-RADIO en deux
@@ -64,12 +77,12 @@ export const CRADIO_SET: ModelSet = { cache: 'cradio-v1', family: 'cradio-', fil
  * lance l'essai ; effaçables d'un geste. 207 Mo.
  */
 export const ENGINE_TEST_SET: ModelSet = {
-  cache: 'essai-moteurs-v1',
+  cache: 'essai-moteurs-v2',
   family: 'essai-moteurs-',
   files: [
     ...KUMO_FILES,
     ...CRADIO_FILES,
-    { file: 'essai/reference.json', bytes: 12_551, sha256: 'b37d5d10ad4165eca60c9e993f9ec4cd92031420fa7668cde811e16b9eb798e2' },
+    { file: 'essai/reference.json', bytes: 12_529, sha256: '89f1c94cef7906eb126092bfe0ed2a15f244cebc3ca69684d4c569573e67d98e' },
   ],
 };
 
@@ -96,6 +109,23 @@ async function sha256(data: Uint8Array<ArrayBuffer>): Promise<string> {
 }
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** Copie un fichier inchangé (même nom, même empreinte) d'une ancienne version du cache. */
+async function reuse(old: readonly string[], cache: Cache, base: string, m: ModelFile): Promise<boolean> {
+  for (const name of old) {
+    try {
+      const hit = await (await caches.open(name)).match(modelUrl(base, m.file));
+      if (!hit || Number(hit.headers.get('content-length') ?? '0') !== m.bytes) continue;
+      const data = new Uint8Array(await hit.arrayBuffer());
+      if (data.length !== m.bytes || (await sha256(data)) !== m.sha256) continue;
+      await cache.put(modelUrl(base, m.file), new Response(data, { headers: { 'content-type': 'application/octet-stream', 'content-length': String(m.bytes) } }));
+      return true;
+    } catch {
+      // Ancienne copie illisible : le fichier sera téléchargé.
+    }
+  }
+  return false;
+}
 
 /** Erreur qu'un nouvel essai ne corrigerait pas (fichier abîmé, stockage plein) : inutile de retélécharger 95 Mo. */
 class FinalError extends Error {}
@@ -126,12 +156,13 @@ export async function ensureModels(onProgress: (state: ModelsState) => void, sig
   let done = 0;
   let error: string | null = null;
   try {
-    // Anciennes versions des modèles : effacées.
-    for (const name of await caches.keys()) if (name.startsWith(set.family) && name !== set.cache) await caches.delete(name);
+    // Anciennes versions des modèles : un fichier qui n'a pas changé y est repris (pas retéléchargé, point 86), puis
+    // elles sont effacées une fois la nouvelle version complète.
+    const old = (await caches.keys()).filter((name) => name.startsWith(set.family) && name !== set.cache);
     const cache = await caches.open(set.cache);
     const base = modelsBase();
     for (const m of set.files) {
-      if (await present(cache, base, m)) {
+      if ((await present(cache, base, m)) || (await reuse(old, cache, base, m))) {
         done += m.bytes;
         onProgress({ ready: done === TOTAL, done, total: TOTAL, error });
         continue;
@@ -191,6 +222,12 @@ export async function ensureModels(onProgress: (state: ModelsState) => void, sig
   } catch (e) {
     error = message(e);
   }
+  if (done === TOTAL)
+    try {
+      for (const name of await caches.keys()) if (name.startsWith(set.family) && name !== set.cache) await caches.delete(name);
+    } catch {
+      // Effacement repris au prochain téléchargement.
+    }
   const state = { ready: done === TOTAL, done, total: TOTAL, error: done === TOTAL ? null : error };
   // Arrêt voulu (analyse en cours) : pas d'erreur affichée, le téléchargement reprendra après l'analyse.
   if (!signal?.aborted) onProgress(state);

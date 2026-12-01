@@ -1,8 +1,10 @@
 // Kumo Tabular découpé en 11 étapes ONNX (jalon 9, docs/jalon-9.md) : exécution partagée par l'essai des moteurs
 // (point 78) et Kumo en coulisse (point 79). Les étapes tournent par paquets de 64 lignes (taille fixe : les poids en
 // 8 bits « dynamiques » donnent des résultats qui dépendent de la taille du paquet) et 16 colonnes à la fois.
+// Depuis le point 86, le nombre de colonnes est libre (fichiers « 2 » refaits avec une largeur variable) : l'essai des
+// moteurs garde les fichiers d'origine, à 159 colonnes.
 
-import { contextMeans, KUMO_COLUMNS, prepareKumoTable } from '../../engine';
+import { contextMeans, prepareKumoTable } from '../../engine';
 
 type Ort = typeof import('onnxruntime-web/wasm');
 type Session = import('onnxruntime-web/wasm').InferenceSession;
@@ -17,15 +19,18 @@ const LAYERS = 4;
 
 export interface KumoModel {
   /**
-   * Probabilité « gardée » de chaque ligne à juger. `context` et `query` : lignes brutes à la suite (`KUMO_COLUMNS`
+   * Probabilité « gardée » de chaque ligne à juger. `context` et `query` : lignes brutes à la suite (`columns`
    * valeurs par ligne, cases vides en NaN) ; `labels` : 1 gardée, 0 supprimée, pour chaque ligne de contexte.
    */
-  predict(context: Float32Array, labels: Int32Array, query: Float32Array, onStep?: (text: string) => void): Promise<Float32Array>;
+  predict(context: Float32Array, labels: Int32Array, query: Float32Array, onStep?: (text: string) => void, columns?: number): Promise<Float32Array>;
   release(): Promise<void>;
 }
 
-/** Charge les 11 étapes. `read(nom)` rend les octets de `kumo_<nom>.onnx`. */
-export async function loadKumo(ort: Ort, read: (stage: string) => Promise<Uint8Array>, onStep?: (text: string) => void): Promise<KumoModel> {
+/**
+ * Charge les 11 étapes. `read(nom)` rend les octets de `kumo_<nom>.onnx`. `columns` : largeur du tableau par défaut
+ * (159 pour les fichiers d'origine, figés ; les fichiers du point 86 acceptent toute largeur passée à `predict`).
+ */
+export async function loadKumo(ort: Ort, read: (stage: string) => Promise<Uint8Array>, onStep?: (text: string) => void, columns = 159): Promise<KumoModel> {
   const options = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' as const };
   const S: Record<string, Session> = {};
   try {
@@ -37,12 +42,12 @@ export async function loadKumo(ort: Ort, read: (stage: string) => Promise<Uint8A
     for (const s of Object.values(S)) await s.release();
     throw e;
   }
-  const C = KUMO_COLUMNS;
-  const T = K + C;
   const F = (data: Float32Array, dims: number[]) => new ort.Tensor('float32', data, dims);
   const out0 = (s: Session, o: Record<string, Tensor>) => o[s.outputNames[0]!]!.data as Float32Array;
   return {
-    async predict(context, labels, query, onStep) {
+    async predict(context, labels, query, onStep, width) {
+      const C = width ?? columns;
+      const T = K + C;
       const Rt = labels.length;
       const Rq = query.length / C;
       const R = Rt + Rq;
@@ -52,9 +57,13 @@ export async function loadKumo(ort: Ort, read: (stage: string) => Promise<Uint8A
       const im = contextMeans(x, Rt, C);
       onStep?.('Kumo : lecture du tableau');
       let st = new Float32Array(R * T * D);
+      // Fichiers du point 86 : les cases sont complétées et regroupées ici (chaque colonne lue avec la suivante et la
+      // 3e suivante, en boucle), comme le fait Kumo lui-même ; le fichier n'a plus à connaître le nombre de colonnes.
+      const grouped = S.embed!.inputNames.includes('xg');
       for (let i = 0; i < R; i += CH) {
         const r = Math.min(CH, R - i);
-        st.set(out0(S.embed!, await S.embed!.run({ x: F(x.subarray(i * C, (i + r) * C), [r, C]), impute_mean: F(im, [1, C]) })), i * T * D);
+        const feeds = grouped ? groupCells(x.subarray(i * C, (i + r) * C), im, r, C, F) : { x: F(x.subarray(i * C, (i + r) * C), [r, C]), impute_mean: F(im, [1, C]) };
+        st.set(out0(S.embed!, await S.embed!.run(feeds)), i * T * D);
       }
       for (let i = 0; i < Rt; i += CH) {
         const r = Math.min(CH, Rt - i);
@@ -91,6 +100,27 @@ export async function loadKumo(ort: Ort, read: (stage: string) => Promise<Uint8A
       for (const s of Object.values(S)) await s.release();
     },
   };
+}
+
+/** Décalages du regroupement des colonnes de Kumo (2^g − 1 pour g = 0, 1, 2). */
+const GROUP = [0, 1, 3];
+
+/** Cases d'un paquet de lignes, complétées par la moyenne du contexte et regroupées : `xg` valeurs, `mg` cases vides. */
+export function groupCells(x: Float32Array, im: Float32Array, r: number, C: number, F: (data: Float32Array, dims: number[]) => Tensor): Record<string, Tensor> {
+  const G = GROUP.length;
+  const xg = new Float32Array(r * C * G);
+  const mg = new Float32Array(r * C * G);
+  for (let i = 0; i < r; i++)
+    for (let c = 0; c < C; c++)
+      for (let g = 0; g < G; g++) {
+        const v = x[i * C + ((c + GROUP[g]!) % C)]!;
+        const o = (i * C + c) * G + g;
+        if (Number.isNaN(v)) {
+          xg[o] = im[(c + GROUP[g]!) % C]!;
+          mg[o] = 1;
+        } else xg[o] = v;
+      }
+  return { xg: F(xg, [r, C, G]), mg: F(mg, [r, C, G]) };
 }
 
 /** Moteur onnxruntime-web, un fil, sans proxy (dans un fil de calcul dédié). */

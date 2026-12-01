@@ -47,6 +47,14 @@ type Row = [
   (string[] | null)?,
   /** Ajouté le 29/11 : empreinte C-RADIO (8 bits en base64), en essai. */
   (string | null)?,
+  /** Ajouté le 01/12 : fiche des défauts vus par la formule (0-1000, -1 absent). */
+  (number[] | null)?,
+  /** Ajouté le 01/12 : C-RADIO 2e version, part « DINOv2 » de l'image entière (8 bits en base64). */
+  (string | null)?,
+  /** Ajouté le 01/12 : C-RADIO 2e version, vue de chaque visage principal. */
+  (string[] | null)?,
+  /** Ajouté le 01/12 : chance d'être gardée selon Kumo (×1000). */
+  (number | null)?,
 ];
 
 export interface BackupFile {
@@ -92,6 +100,10 @@ export function encodeBackup(
       r.emo ? r.emo.map((x) => Math.round(x * 1000)) : null,
       r.fclip?.length ? r.fclip : null,
       r.rclip ?? null,
+      r.dfx?.length ? r.dfx : null,
+      r.rdino ?? null,
+      r.rface?.length ? r.rface : null,
+      r.kumo === undefined ? null : Math.round(r.kumo * 1000),
     ]),
     ...(validations.length ? { validations: validations.map((v) => ({ ...v, margin: Number.isFinite(v.margin) ? v.margin : -1 })) } : {}),
     ...(links.length ? { links: [...links] } : {}),
@@ -120,7 +132,7 @@ export function decodeBackup(data: unknown): DecodedBackup {
   let skipped = 0;
   for (const row of Array.isArray(file.choices) ? file.choices : []) {
     try {
-      const [key, packKey, keep, at, base, values, comment, v, embedding, implicit, viaPose, app, clip, emo, fclip, rclip] = row as Row;
+      const [key, packKey, keep, at, base, values, comment, v, embedding, implicit, viaPose, app, clip, emo, fclip, rclip, dfx, rdino, rface, kumo] = row as Row;
       if (typeof key !== 'string' || typeof packKey !== 'string' || (keep !== 0 && keep !== 1) || typeof at !== 'number')
         throw new Error('ligne');
       const features: Partial<Features> = {};
@@ -145,6 +157,10 @@ export function decodeBackup(data: unknown): DecodedBackup {
         ...(Array.isArray(emo) && emo.length === 6 && emo.every((x) => typeof x === 'number') ? { emo: emo.map((x) => x / 1000) } : {}),
         ...(Array.isArray(fclip) && fclip.length > 0 && fclip.every((x) => typeof x === 'string' && x) ? { fclip } : {}),
         ...(typeof rclip === 'string' && rclip ? { rclip } : {}),
+        ...(Array.isArray(dfx) && dfx.length > 0 && dfx.every((x) => typeof x === 'number') ? { dfx } : {}),
+        ...(typeof rdino === 'string' && rdino ? { rdino } : {}),
+        ...(Array.isArray(rface) && rface.length > 0 && rface.every((x) => typeof x === 'string' && x) ? { rface } : {}),
+        ...(typeof kumo === 'number' ? { kumo: kumo / 1000 } : {}),
       });
     } catch {
       skipped++;
@@ -181,6 +197,19 @@ export function decodeBackup(data: unknown): DecodedBackup {
 }
 
 /** Fusion : rien n'est supprimé ; pour une même photo, le choix le plus récent l'emporte. */
+/** Mesures d'une fiche (empreintes, défauts, avis de Kumo) : complétées par l'autre copie quand elles manquent. */
+const MEASURES = ['embedding', 'comment', 'clip', 'emo', 'fclip', 'rclip', 'dfx', 'rdino', 'rface', 'kumo'] as const;
+function fillMeasures(base: ChoiceRecord, other: ChoiceRecord): { record: ChoiceRecord; changed: boolean } {
+  let changed = false;
+  const out: ChoiceRecord = { ...base };
+  for (const m of MEASURES)
+    if (out[m] === undefined && other[m] !== undefined) {
+      (out as unknown as Record<string, unknown>)[m] = other[m];
+      changed = true;
+    }
+  return { record: out, changed };
+}
+
 export function mergeChoices(current: readonly ChoiceRecord[], incoming: readonly ChoiceRecord[]): { merged: ChoiceRecord[]; added: number; updated: number } {
   const byKey = new Map(current.map((r) => [r.key, r]));
   let added = 0;
@@ -193,12 +222,15 @@ export function mergeChoices(current: readonly ChoiceRecord[], incoming: readonl
     } else if ((r.at > existing.at && !(r.implicit && !existing.implicit)) || (existing.implicit && !r.implicit)) {
       // Le plus récent l'emporte, mais un vrai choix n'est jamais remplacé par un accord silencieux, et l'emporte
       // toujours sur lui (choix perdus sur l'iPhone, accords silencieux enregistrés, puis sauvegarde restaurée).
-      byKey.set(r.key, { ...r, embedding: r.embedding ?? existing.embedding, comment: r.comment ?? existing.comment });
+      byKey.set(r.key, fillMeasures(r, existing).record);
       updated++;
-    } else if ((!existing.embedding && r.embedding) || (!existing.comment && r.comment)) {
-      // Choix local plus récent, mais la sauvegarde a une empreinte ou un commentaire qui lui manquent : on les reprend.
-      byKey.set(r.key, { ...existing, embedding: existing.embedding ?? r.embedding, comment: existing.comment ?? r.comment });
-      updated++;
+    } else {
+      // Choix local plus récent, mais la sauvegarde a des mesures qui lui manquent (empreinte, commentaire…) : reprises.
+      const { record, changed } = fillMeasures(existing, r);
+      if (changed) {
+        byKey.set(r.key, record);
+        updated++;
+      }
     }
   }
   return { merged: [...byKey.values()], added, updated };

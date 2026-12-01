@@ -1,6 +1,6 @@
 // Décision finale d'une photo : le choix de l'utilisateur s'il en a fait un, sinon celui de l'app.
 
-import { FEATURES_VERSION, config, emotionSummary, decodeEmbedding, encodeEmbedding, mainFaces, photoKey, type ChoiceRecord, type KumoPhoto, type MediaItem, type PackAnalysis } from '../engine';
+import { FEATURES_VERSION, config, emotionSummary, decodeEmbedding, encodeDefects, encodeEmbedding, mainFaces, photoDefects, photoKey, type ChoiceRecord, type KumoPhoto, type MediaItem, type PackAnalysis } from '../engine';
 
 /** Empreintes des visages principaux recadrés (les plus grands d'abord), codées ; absentes si non calculées. */
 export function faceClipsOf(item: MediaItem): string[] | undefined {
@@ -9,6 +9,11 @@ export function faceClipsOf(item: MediaItem): string[] | undefined {
     .sort((a, b) => b.areaRatio - a.areaRatio)
     .flatMap((f) => encodeEmbedding(f.clip!) ?? []);
   return out.length ? out : undefined;
+}
+
+/** Boîtes des visages principaux (les plus grands d'abord, comme `faceClipsOf`), pour C-RADIO (point 86). */
+export function radioFaces(item: MediaItem): { x: number; y: number; width: number; height: number }[] {
+  return [...mainFaces(item.faces)].sort((a, b) => b.areaRatio - a.areaRatio).slice(0, 4).map((f) => f.box);
 }
 
 /**
@@ -46,6 +51,17 @@ export function stateLook(state: FinalState): { css: string; mark: string; label
   return state.keep ? { css: 'garder', mark: '✓', label: 'à garder' } : { css: 'supprimer', mark: '✕', label: 'à supprimer' };
 }
 
+/** Fiche des défauts vus par la formule (point 86), codée comme dans une fiche de choix. */
+export function defectsOf(item: MediaItem, pack: PackAnalysis): number[] | undefined {
+  const score = pack.scores.get(item.id);
+  return score ? encodeDefects(photoDefects(item, score, pack.decisions.get(item.id) ?? null)) : undefined;
+}
+
+/** Mesures de C-RADIO, 2e version (point 86), si elles existent pour la photo. */
+function radioExtras(item: MediaItem): Pick<ChoiceRecord, 'rdino' | 'rface'> {
+  return { ...(item.rdino ? { rdino: item.rdino } : {}), ...(item.rface?.length ? { rface: item.rface } : {}) };
+}
+
 /** Ce que Kumo lit d'une photo de la séance (mêmes mesures qu'une fiche de choix, point 79). */
 export function kumoPhotoOf(item: MediaItem, pack: PackAnalysis): KumoPhoto | null {
   const score = pack.scores.get(item.id);
@@ -53,7 +69,8 @@ export function kumoPhotoOf(item: MediaItem, pack: PackAnalysis): KumoPhoto | nu
   const clip = encodeEmbedding(item.clip ?? null);
   const emo = emotionSummary(item);
   const fclip = faceClipsOf(item);
-  return { key: photoKey(item), features: score.features, baseScore: score.baseScore, ...(clip ? { clip } : {}), ...(emo ? { emo } : {}), ...(fclip ? { fclip } : {}), ...(item.rclip ? { rclip: item.rclip } : {}) };
+  const dfx = defectsOf(item, pack);
+  return { key: photoKey(item), features: score.features, baseScore: score.baseScore, ...(clip ? { clip } : {}), ...(emo ? { emo } : {}), ...(fclip ? { fclip } : {}), ...(item.rclip ? { rclip: item.rclip } : {}), ...(dfx ? { dfx } : {}), ...radioExtras(item) };
 }
 
 /** `implicit` : accord silencieux avec l'app (photo laissée telle quelle, puis envoyée à la suppression). */
@@ -71,8 +88,14 @@ export function makeRecord(item: MediaItem, pack: PackAnalysis, choice: Choice, 
     ...(clip ? { clip } : {}),
     ...(emo ? { emo } : {}),
     ...(fclip ? { fclip } : {}),
-    // C-RADIO (point 84), s'il a déjà regardé la photo.
-    ...(item.rclip ? { rclip: item.rclip } : {}) };
+    // C-RADIO (point 84), s'il a déjà regardé la photo, et sa 2e version (point 86).
+    ...(item.rclip ? { rclip: item.rclip } : {}),
+    ...radioExtras(item),
+    // Défauts vus par la formule (point 86) : Kumo les lit tels quels.
+    ...(() => {
+      const dfx = defectsOf(item, pack);
+      return dfx ? { dfx } : {};
+    })() };
 }
 
 /**
@@ -80,7 +103,14 @@ export function makeRecord(item: MediaItem, pack: PackAnalysis, choice: Choice, 
  * l'a regardée en rattrapage, depuis l'aperçu d'une séance gardée) ; sinon elle serait recalculée pour rien.
  */
 export function keepRadio(fresh: ChoiceRecord, old: ChoiceRecord | undefined): ChoiceRecord {
-  return !fresh.rclip && old?.rclip ? { ...fresh, rclip: old.rclip } : fresh;
+  if (!old) return fresh;
+  return {
+    ...fresh,
+    ...(!fresh.rclip && old.rclip ? { rclip: old.rclip } : {}),
+    ...(!fresh.rdino && old.rdino ? { rdino: old.rdino } : {}),
+    ...(!fresh.rface && old.rface ? { rface: old.rface } : {}),
+    ...(fresh.kumo === undefined && old.kumo !== undefined ? { kumo: old.kumo } : {}),
+  };
 }
 
 /**

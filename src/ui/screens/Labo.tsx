@@ -13,7 +13,7 @@ import { useScrolled } from '../useScrolled';
 import { justesse } from '../justesse';
 
 /** Candidats qui ont besoin de C-RADIO. */
-const RADIO_IDS: ReadonlySet<string> = new Set(['radio', 'contexte-radio']);
+const RADIO_IDS: ReadonlySet<string> = new Set(['radio', 'contexte-radio', 'radio2']);
 
 interface Props {
   validations: PoseValidation[];
@@ -48,7 +48,8 @@ const pctText = (right: number, total: number): string => (total ? `${pct(right,
 export function Labo({ validations, records, excluded, learned, seances, tasteEffect, links, eyeProgress, onLaunchEye, kumoLab, radio, onClose }: Props) {
   const scrolled = useScrolled();
   const radioSeen = records.filter((r) => r.rclip).length;
-  const key = `${radio.running ? 'radio' : radioSeen}|${validations.length}|${validations.filter((v) => v.tie).length}|${records.length}|${records.filter((r) => r.clip).length}|${records.filter((r) => r.fclip?.length).length}|${[...excluded].sort().join(',')}`;
+  const radio2Seen = records.filter((r) => r.rdino).length;
+  const key = `${radio.running ? 'radio' : `${radioSeen}:${radio2Seen}`}|${records.filter((r) => r.dfx).length}|${validations.length}|${validations.filter((v) => v.tie).length}|${records.length}|${records.filter((r) => r.clip).length}|${records.filter((r) => r.fclip?.length).length}|${[...excluded].sort().join(',')}`;
   const [result, setResult] = useState<LabResult | null>(cache?.key === key ? cache.result : null);
   const [error, setError] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -95,7 +96,7 @@ export function Labo({ validations, records, excluded, learned, seances, tasteEf
   );
   // Candidats C-RADIO (« C-RADIO seul », « Formule + contexte (C-RADIO) ») : montrés seulement quand C-RADIO a vu des photos (sinon ce serait la formule sous un autre nom).
   const radioReady = radioSeen > 0 && !radio.running;
-  const base = result ? result.candidates.filter((c) => !WITNESSES.has(c.id) && (!RADIO_IDS.has(c.id) || radioReady)) : [];
+  const base = result ? result.candidates.filter((c) => !WITNESSES.has(c.id) && (!RADIO_IDS.has(c.id) || radioReady) && (c.id !== 'radio2' || radio2Seen > 0)) : [];
   const candidates = result ? (kumo?.candidate ? [...base, kumo.candidate] : base) : [];
   const formula = candidates.find((c) => c.id === 'formule') ?? null;
   const others = candidates.filter((c) => c.id !== 'formule');
@@ -142,6 +143,8 @@ export function Labo({ validations, records, excluded, learned, seances, tasteEf
       <RadioCarte
         radio={radio}
         seen={radioSeen}
+        seen2={radio2Seen}
+        mine2={candidates.find((c) => c.id === 'radio2')?.honest ?? null}
         total={records.length}
         eye={result?.candidates.find((c) => c.id === 'oeil-radio')?.honest ?? null}
         mine={candidates.find((c) => c.id === 'radio')?.honest ?? null}
@@ -481,7 +484,7 @@ function KumoCarte({
   onCurve: () => void;
 }) {
   const pctDone = view.total ? Math.round((view.done / view.total) * 100) : 0;
-  const minutes = Math.max(1, Math.round(((view.total - view.done) * 40) / 60));
+  const minutes = Math.max(1, Math.round(((view.total - view.done) * 60) / 60));
   const c = view.candidate;
   const rate = (x: { right: number; total: number }) => (x.total ? x.right / x.total : 0);
   const gain = c ? Math.round((rate(c.honest) - rate(formula)) * 1000) / 10 : 0;
@@ -492,9 +495,9 @@ function KumoCarte({
         <span className="pastille-essai">en essai</span>
       </div>
       <p className="note">
-        Un juge de NVIDIA qui apprend vos choix d’un coup, sur les mesures de la formule et ce que voit C-RADIO, l’œil le
-        plus puissant. Il ne décide rien : il est mesuré ici, séance par séance, avec ce qu’il a appris sur vos autres
-        séances. Dans le tri éclair, il signale les photos où il n’est pas d’accord avec l’app.
+        Un juge de NVIDIA qui apprend vos choix d’un coup, sur les mesures de la formule, les défauts qu’elle a repérés et ce
+        que voit C-RADIO, l’œil le plus puissant. Il ne décide rien : il est mesuré ici, séance par séance, avec ce qu’il a
+        appris sur vos autres séances. Dans le tri éclair, il signale les photos où il n’est pas d’accord avec l’app.
       </p>
       {!c && (
         <>
@@ -540,6 +543,12 @@ function KumoCarte({
                 : 'Il ne fait pas mieux que la formule pour l’instant : elle reste aux commandes.'}
             {view.fallbacks > 0 ? ` ${view.fallbacks} séance(s) sans assez d’exemples : la formule y a servi à sa place.` : ''}
           </p>
+          {view.avoid && view.avoid.total > 0 && (
+            <p className="note">
+              Erreurs évitables : {view.avoid.errors} sur {view.avoid.total}. Ce sont les paires où la photo supprimée était ratée
+              selon la formule (yeux fermés, visage coupé, bougé…) et l’autre non ; une erreur, c’est Kumo qui préfère la ratée.
+            </p>
+          )}
           <button className="bouton discret" onClick={onCurve}>
             Voir sa courbe séance par séance
           </button>
@@ -556,6 +565,8 @@ function KumoCarte({
 function RadioCarte({
   radio,
   seen,
+  seen2,
+  mine2,
   total,
   eye,
   mine,
@@ -564,6 +575,9 @@ function RadioCarte({
 }: {
   radio: { done: number; total: number; running: boolean; error: string | null; msPerPhoto: number | null };
   seen: number;
+  /** Photos revues par la 2e version (point 86), et son score. */
+  seen2: number;
+  mine2: { right: number; total: number } | null;
   total: number;
   eye: { right: number; total: number } | null;
   mine: { right: number; total: number } | null;
@@ -572,7 +586,7 @@ function RadioCarte({
 }) {
   if (!radio.running && seen === 0 && !radio.error) return null;
   const pctDone = radio.total ? Math.round((radio.done / radio.total) * 100) : 0;
-  const minutes = Math.max(1, Math.round(((radio.total - radio.done) * (radio.msPerPhoto ?? 2500)) / 60000));
+  const minutes = Math.max(1, Math.round(((radio.total - radio.done) * (radio.msPerPhoto ?? 5000)) / 60000));
   const rate = (x: { right: number; total: number } | null) => (x && x.total ? Math.round((x.right / x.total) * 100) : null);
   return (
     <section className="groupe kumo-carte">
@@ -582,7 +596,8 @@ function RadioCarte({
       </div>
       <p className="note">
         L’œil de NVIDIA regarde, en coulisse, les photos de vos choix. Il est comparé à l’œil actuel avec exactement la même
-        façon d’apprendre : le meilleur des deux restera.
+        façon d’apprendre : le meilleur des deux restera. Sa 2e version voit la photo sans la déformer, plus en détail, et
+        regarde chaque visage : elle repasse sur toutes vos photos ({seen2} sur {total} pour l’instant).
       </p>
       {radio.running ? (
         <>
@@ -614,6 +629,21 @@ function RadioCarte({
               <span>photos vues sur {total}</span>
             </div>
           </div>
+          {seen2 > 0 && (
+            <>
+              <p className="note">2e version (image entière en détail et chaque visage), même apprentissage :</p>
+              <div className="kumo-duel">
+                <div>
+                  <strong>{rate(mine2) === null ? '—' : `${rate(mine2)} %`}</strong>
+                  <span>C-RADIO 2</span>
+                </div>
+                <div>
+                  <strong>{seen2}</strong>
+                  <span>photos revues sur {total}</span>
+                </div>
+              </div>
+            </>
+          )}
           <p className="note">Formule + idées lues dans l’image (regard, émotions, cadrage, lumière) :</p>
           <div className="kumo-duel">
             <div>
