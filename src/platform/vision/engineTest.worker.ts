@@ -5,7 +5,7 @@
 
 import { BENCH_TABLE, benchImage, benchTable, cosineOf, rankAgreement } from '../../engine';
 import { kumoEngine, loadKumo } from './kumoModel';
-import { ENGINE_TEST_SET, readModel } from '../storage/models';
+import { CRADIO_SET, ENGINE_TEST_SET, kumoFile, readModel } from '../storage/models';
 import { capSharedWasmMemory } from './eye';
 
 // Mémoire du moteur suivie : chaque mémoire WebAssembly créée est gardée pour lire sa taille (elle ne fait que
@@ -83,7 +83,7 @@ async function kumo(base: string): Promise<KumoResult> {
   const ort = await kumoEngine();
   const ref = await reference(base);
   const t0 = performance.now();
-  const model = await loadKumo(ort, (stage) => file(base, `kumo/kumo_${stage}.onnx`), step);
+  const model = await loadKumo(ort, (stage) => file(base, kumoFile(stage)), step);
   try {
     const loadMs = performance.now() - t0;
     const t1 = performance.now();
@@ -102,7 +102,7 @@ async function kumo(base: string): Promise<KumoResult> {
   }
 }
 
-/** C-RADIO à 256 × 256 : le fichier arrive en deux morceaux, recollés ici ; deux passages (le premier prépare le moteur). */
+/** C-RADIO 2 à 336 × 336 : le fichier arrive en morceaux, recollés ici ; deux passages (le premier prépare le moteur). */
 async function radio(base: string): Promise<RadioResult> {
   const { ort, options } = await engine();
   const ref = await reference(base);
@@ -110,16 +110,16 @@ async function radio(base: string): Promise<RadioResult> {
   const t0 = performance.now();
   let s: Session;
   {
-    const a = await file(base, 'cradio/cradio_b256.onnx.part0');
-    const b = await file(base, 'cradio/cradio_b256.onnx.part1');
-    const whole = new Uint8Array(a.length + b.length);
-    whole.set(a);
-    whole.set(b, a.length);
+    const parts: Uint8Array[] = [];
+    for (const m of CRADIO_SET.files) parts.push(await file(base, m.file));
+    const whole = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    parts.reduce((o, p) => (whole.set(p, o), o + p.length), 0);
+    parts.length = 0;
     s = await ort.InferenceSession.create(whole, options);
   }
   try {
     const loadMs = performance.now() - t0;
-    const pixels = new ort.Tensor('float32', benchImage(256), [1, 3, 256, 256]);
+    const pixels = new ort.Tensor('float32', benchImage(336), [1, 3, 336, 336]);
     step('C-RADIO : 1re image');
     let t = performance.now();
     await s.run({ pixels });
@@ -128,7 +128,7 @@ async function radio(base: string): Promise<RadioResult> {
     t = performance.now();
     const o = await s.run({ pixels });
     const nextMs = performance.now() - t;
-    const emb = o[s.outputNames[1]!]!.data as Float32Array;
+    const emb = o[s.outputNames[0]!]!.data as Float32Array;
     return { loadMs, firstMs, nextMs, cosine: cosineOf(emb, ref.radio), memMB: wasmMB() };
   } finally {
     await s.release();

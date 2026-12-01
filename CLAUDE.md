@@ -153,3 +153,8 @@ dans le tri éclair (étiquette quand il n'est pas d'accord, bilan photo par pho
 quand l'app passe en arrière-plan (`pageHidden`).
 Point 85 : tri éclair plus clair, « App ✓/✕ » et « Kumo ✓/✕ » sur chaque photo (jaune : désaccord), raison de l'app et
 chances de Kumo sur la photo en grand, « Qui décide ? » (`?` de l'en-tête).
+Point 86 : fiche des défauts de la formule (`learning/defects.ts`, `ChoiceRecord.dfx`, rattrapée depuis les séances
+gardées), Kumo à 301 colonnes et largeur libre (`kumo2/`, regroupement des colonnes par l'app), garde-fou des photos
+ratées (`kumoGuard`), C-RADIO 2 (`cradio2/`, carré 336 sans déformation, `rclip` + `rdino` + `rface`), C-RADIO formé par
+la formule (`learning/radioSkills.ts`), « erreurs évitables » et « C-RADIO 2 seul » dans le Labo, avis de Kumo gardé
+avec chaque choix (`ChoiceRecord.kumo`).

@@ -28,8 +28,11 @@ export { encodeBackup, decodeBackup, mergeChoices, BACKUP_FORMAT, BACKUP_VERSION
 export { prepareKumoTable, contextMeans } from './learning/kumoPrep';
 export { BENCH_TABLE, benchImage, benchTable, cosineOf, mulberry32, rankAgreement } from './learning/engineBench';
 export { pairId, redundantPairs } from './learning/twins';
+export { boxInSquare, letterbox, poolFace, RADIO_PATCH, RADIO_SIDE } from './learning/radioZones';
+export { RADIO_BLOCK, RADIO_SKILLS, radioBasis, radioColumns, type RadioBasis } from './learning/radioSkills';
+export { DEFECT_COUNT, DEFECT_NAMES, DEFECTS_VERSION, decodeDefects, encodeDefects, photoDefects, UNWANTED_GESTURES } from './learning/defects';
 export { labPairs, runLab, LAB_CANDIDATES, WITNESSES, type LabCandidate, type LabCandidateResult, type LabPair, type LabResult } from './learning/lab';
 export { trainPairNet, type NetPair } from './learning/nn';
 export { contextIdeas, contextScores, contextStats, radioContextScores, setRadioVocab, faceFeatures, faceIdeas, faceScores, faceStats, faceTraits, topIdeas, type ContextIdea } from './learning/context';
 export { measureMotion, offAxisDeg, type Motion } from './analysis/motion';
-export { KUMO_COLUMNS, kumoAbsolute, kumoBasis, kumoContextPoses, kumoContextTable, kumoKeeps, kumoLabJobs, kumoPoseRows, pairAccuracy, principalAxes, strictPairs, type KumoBasis, type KumoContextPose, type KumoEye, type KumoLabJob, type KumoPhoto } from './learning/kumoTable';
+export { avoidablePairs, failedPhoto, KUMO_COLUMNS, KUMO_COLUMNS_V1, kumoAbsolute, kumoGuard, kumoBasis, kumoContextPoses, kumoContextTable, kumoKeeps, kumoLabJobs, kumoPoseRows, pairAccuracy, principalAxes, strictPairs, type KumoBasis, type KumoContextPose, type KumoEye, type KumoLabJob, type KumoPhoto } from './learning/kumoTable';

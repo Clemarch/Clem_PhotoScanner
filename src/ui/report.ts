@@ -156,6 +156,8 @@ export function buildReport(
     });
   });
   const choiceOf = new Map(records.map((r) => [r.key, r.choice]));
+  // Avis de Kumo photo par photo (point 86) : celui du calcul de la séance, sinon celui gardé avec le choix.
+  const kumoOf = new Map<string, number>([...records.flatMap((r) => (r.kumo === undefined ? [] : [[r.key, r.kumo] as const])), ...(readKumoOutcome(session.id)?.probabilities ?? [])]);
   const commentOf = new Map(records.filter((r) => r.comment).map((r) => [r.key, r.comment!.replace(/\s+/g, ' ')]));
   lines.splice(
     lines.length - 2,
@@ -165,6 +167,7 @@ export function buildReport(
     eclairLine(validations, session.id, excluded),
     shadowLine(shadow),
     kumoLine(readKumoOutcome(session.id), session.id),
+    `Fiche des défauts et C-RADIO 2 (point 86) : fiche sur ${records.filter((r) => r.dfx).length}/${records.length} de vos choix · C-RADIO 2 sur ${records.filter((r) => r.rdino).length}/${records.length} de vos choix (${records.filter((r) => r.rface?.length).length} avec leurs visages) et sur ${session.results.filter((r) => r.item.rdino).length}/${session.results.length} photos de cette séance`,
     ...(() => {
       const test = readEngineTest();
       return test ? describeEngineTest(test).map((l) => `Essai des nouveaux moteurs : ${l}`) : [];
@@ -215,7 +218,7 @@ export function buildReport(
         .join(' ');
       const objects = (item.objects ?? []).map((o) => `${o.label} ${o.score.toFixed(2)}`).join(', ') || 'aucun';
       lines.push(
-        `    ${score.pack} ${score.scene} pose ${score.decision?.pose ?? '?'} · app : ${score.decision ? `${score.decision.review ? 'À VÉRIFIER' : score.decision.keep ? 'GARDER' : 'supprimer'} (${score.decision.code}${score.decision.keptIds?.length ? ` après ${score.decision.keptIds.map((id) => day.dayIndex.get(id)).join('+')}` : ''})` : '?'} · vous : ${choiceOf.get(photoKey(item)) ?? '—'}${commentOf.get(photoKey(item)) ? ` « ${commentOf.get(photoKey(item))} »` : ''} · écart photo précédente ${Number.isFinite(score.similarPrev) ? score.similarPrev.toFixed(3) : '—'} ressemblance ${score.embedPrev === null ? '—' : score.embedPrev.toFixed(3)}`,
+        `    ${score.pack} ${score.scene} pose ${score.decision?.pose ?? '?'} · app : ${score.decision ? `${score.decision.review ? 'À VÉRIFIER' : score.decision.keep ? 'GARDER' : 'supprimer'} (${score.decision.code}${score.decision.keptIds?.length ? ` après ${score.decision.keptIds.map((id) => day.dayIndex.get(id)).join('+')}` : ''})` : '?'} · vous : ${choiceOf.get(photoKey(item)) ?? '—'}${kumoOf.has(photoKey(item)) ? ` · Kumo ${kumoOf.get(photoKey(item))! > config.kumo.keepThreshold ? 'garder' : 'supprimer'} ${kumoOf.get(photoKey(item))!.toFixed(2)}` : ''}${commentOf.get(photoKey(item)) ? ` « ${commentOf.get(photoKey(item))} »` : ''} · écart photo précédente ${Number.isFinite(score.similarPrev) ? score.similarPrev.toFixed(3) : '—'} ressemblance ${score.embedPrev === null ? '—' : score.embedPrev.toFixed(3)}`,
       );
       lines.push(
         `    note ${score.score.toFixed(2)} (base ${score.baseScore.toFixed(2)} appris ${score.learned >= 0 ? '+' : ''}${score.learned.toFixed(2)}) rang ${score.rank}${score.vetoed ? ' VETO' : ''} · couleurs ${item.color ? `vivacité ${item.color.colorfulness.toFixed(2)} chaud ${(item.color.warmFraction * 100).toFixed(0)}%×${item.color.warmStrength.toFixed(2)} contraste ${item.color.contrast.toFixed(2)} lum ${item.color.mean.toFixed(2)}` : '?'} · visages ${score.faceCount}/${score.expectedFaces} (2e recherche +${g.faceRetry}) · visages ${score.faceCount}/${score.expectedFaces} (${g.faceCount ?? '?'} détectés, ${formatMs(g.faceMs)}) · ${score.reasons.map((r) => r.code).join(', ') || '—'} · masquage ${score.occlusion.toFixed(2)} devant ${score.front.toFixed(2)} lum-visage ${score.faceBrightness.toFixed(2)} arrière-plan ${score.background.toFixed(2)} gêne ${score.distraction} · silhouette ${item.segmentation ? `peau au bord ${(item.segmentation.edgeBodySkin * 100).toFixed(1)}% (+${(score.extraEdgeSkin * 100).toFixed(1)}) peau visages ${item.segmentation.faceSkin.map((v) => (v === null ? '?' : `${(v * 100).toFixed(0)}%`)).join('/')}` : '?'} · scène ${(item.labels ?? []).slice(0, 3).map((l) => `${l.name} ${l.score.toFixed(2)}`).join(', ') || '?'} · bords masqués ${item.obstruction === null ? '?' : `${(item.obstruction * 100).toFixed(0)}% (+${(score.extraObstruction * 100).toFixed(0)})`}${score.failed ? ' · RATÉE' : ''} · penché ${item.tiltDeg?.toFixed(1) ?? '?'}° (force ${item.tiltStrength?.toFixed(2) ?? '?'}) · bougé ${item.motion ? `${item.motion.coherence.toFixed(2)}/${item.motion.local.toFixed(2)} à ${item.motion.angleDeg.toFixed(0)}°` : '?'} · expo brûlé ${pct(item.exposure?.highlights)} bouché ${pct(item.exposure?.shadows)} moy ${item.exposure?.mean.toFixed(0) ?? '?'} · gestes : ${item.hands === null ? '—' : item.hands.map((h) => `${h.gesture} ${h.score.toFixed(2)}`).join(', ') || 'aucun'} · objets : ${objects} ${faces}`,

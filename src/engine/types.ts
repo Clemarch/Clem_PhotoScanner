@@ -171,6 +171,10 @@ export interface MediaItem {
   eyeV?: number;
   /** Empreinte C-RADIO (point 84), déjà codée sur 8 bits comme dans les choix ; absente si C-RADIO n'a pas regardé la photo. */
   rclip?: string;
+  /** C-RADIO, 2e version (point 86) : part « DINOv2 » de l'image entière (8 bits, base64). */
+  rdino?: string;
+  /** C-RADIO, 2e version : vue de chaque visage principal, du plus grand au plus petit (8 bits, base64). */
+  rface?: string[];
   /** Catégories de scène les plus probables ; null si non classée. */
   labels: SceneLabel[] | null;
   /** Part de l'image envahie depuis les bords par une zone sombre et uniforme (hublot, doigt), entre 0 et 1. */
@@ -295,6 +299,14 @@ export interface ChoiceRecord {
   /** C-RADIO (jalon 9, étape 3, point 81) : empreinte de l'image dans l'espace du grand SigLIP 2 (1152 valeurs, 8 bits,
    *  base64), en essai. */
   rclip?: string;
+  /** Fiche des défauts vus par la formule (point 86, `learning/defects.ts`) : entiers 0-1000, -1 si absent. */
+  dfx?: number[];
+  /** C-RADIO, 2e version (point 86) : ce que sa part « DINOv2 » voit de l'image entière (768 valeurs, 8 bits, base64). */
+  rdino?: string;
+  /** C-RADIO, 2e version : sa vue de chaque visage principal (zones de l'image sous le visage, du plus grand au plus petit). */
+  rface?: string[];
+  /** Chance d'être gardée donnée par Kumo au moment du choix (0-1), s'il avait donné son avis. */
+  kumo?: number;
 }
 
 /** À augmenter quand le sens d'un critère change (pas quand on en ajoute un : il vaut alors 0,5 dans les anciens). */

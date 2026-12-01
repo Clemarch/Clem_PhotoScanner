@@ -19,8 +19,8 @@ export interface KumoOutcome {
 }
 
 // v2 (29/11) : résultats gardés séance par séance ; les anciens (photos déjà triées restées dans les exemples) sont
-// abandonnés et recalculés.
-const RESULT_KEY = 'photo-triage.kumo.v3';
+// abandonnés et recalculés. v4 (point 86) : 2e tableau et garde-fou, chaque séance est recalculée une fois.
+const RESULT_KEY = 'photo-triage.kumo.v4';
 const RUNNING_KEY = 'photo-triage.kumo.en-cours';
 const TIMEOUT_MS = 15 * 60_000;
 const KEEP = 40;
@@ -135,7 +135,8 @@ export function kumoLine(outcome: KumoOutcome | null, sessionId: string | null):
   const s = outcome.stats!;
   const own = s.pairs ? ` · sur les poses déjà validées de cette séance : Kumo ${pct(s.kumoOk / s.pairs)}, formule ${pct(s.formulaOk / s.pairs)} (${s.pairs} paires)` : '';
   const shared = s.sharedPoses ? `, ${s.sharedPoses} poses écartées car leurs photos sont aussi dans cette séance` : '';
-  return `Kumo (en coulisse, œil ${s.eye === 'radio' ? 'C-RADIO' : 'SigLIP 2'}) : ${s.contextRows} photos d'exemples (${s.contextPoses} poses des autres séances${shared}), ${s.queryRows} à juger · tableau ${sec(s.tableMs)}, chargement ${sec(s.loadMs)}, calcul ${sec(s.runMs)} · mémoire ${s.memMB} Mo${own}`;
+  const v2 = s.columns ? ` · ${s.columns} mesures par photo, garde-fou sur ${s.guarded ?? 0} photo(s) ratée(s)` : '';
+  return `Kumo (en coulisse, œil ${s.eye === 'radio' ? 'C-RADIO' : 'SigLIP 2'}) : ${s.contextRows} photos d'exemples (${s.contextPoses} poses des autres séances${shared}), ${s.queryRows} à juger${v2} · tableau ${sec(s.tableMs)}, chargement ${sec(s.loadMs)}, calcul ${sec(s.runMs)} · mémoire ${s.memMB} Mo${own}`;
 }
 
 // --- Kumo dans le Labo (étape 2, point 80) ---

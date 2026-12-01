@@ -5,6 +5,18 @@ import type { CradioRequest, CradioResponse } from './cradio.worker';
 export interface CradioJob {
   key: string;
   image: Blob;
+  /** Boîtes des visages principaux (proportions de l'image), du plus grand au plus petit (point 86). */
+  faces?: { x: number; y: number; width: number; height: number }[];
+}
+
+/** Ce que rend C-RADIO pour une photo (2e version, point 86). */
+export interface CradioOutput {
+  /** Empreinte façon SigLIP 2 (1152). */
+  vector: number[];
+  /** Résumé « DINOv2 » de C-RADIO (768). */
+  dino: number[];
+  /** Vue de chaque visage principal (768 chacun), dans l'ordre des boîtes. */
+  faces: number[][];
 }
 
 export interface CradioRun {
@@ -26,7 +38,7 @@ export function stopCradio(): void {
  *  ferme l'app). `onDone(error)` : fin normale (null) ou panne ; jamais appelé après `cancel()`. */
 export function runCradio(
   jobs: readonly CradioJob[],
-  onResult: (key: string, vector: number[], ms: number) => void,
+  onResult: (key: string, output: CradioOutput, ms: number) => void,
   onDone: (error: string | null, stats: { loadMs: number; done: number; failed: number }) => void,
 ): CradioRun {
   current?.cancel();
@@ -50,7 +62,7 @@ export function runCradio(
     if (!worker) return;
     if (next >= jobs.length) return finish(null);
     const job = jobs[next]!;
-    worker.postMessage({ type: 'photo', key: job.key, image: job.image } satisfies CradioRequest);
+    worker.postMessage({ type: 'photo', key: job.key, image: job.image, ...(job.faces?.length ? { faces: job.faces } : {}) } satisfies CradioRequest);
   };
   try {
     worker = new Worker(new URL('./cradio.worker.ts', import.meta.url), { type: 'module' });
@@ -66,7 +78,7 @@ export function runCradio(
     } else if (m.type === 'error') finish(m.error);
     else {
       next++;
-      if (m.ok) onResult(m.key, m.vector, m.ms);
+      if (m.ok) onResult(m.key, { vector: m.vector, dino: m.dino, faces: m.faces }, m.ms);
       else failed++;
       send();
     }

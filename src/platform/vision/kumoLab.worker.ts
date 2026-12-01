@@ -4,9 +4,9 @@
 // empreinte) sont sautés ; chaque nouveau résultat est envoyé dès qu'il est prêt (rien n'est perdu si iOS ferme l'app).
 // Modèle chargé une fois ; mémoire plafonnée à 1 Go ; fil fermé à la fin.
 
-import { config, kumoBasis, kumoContextTable, kumoLabJobs, kumoPoseRows, strictPairs, type KumoPhoto, type PoseValidation, setRadioVocab } from '../../engine';
+import { avoidablePairs, config, KUMO_COLUMNS, kumoBasis, kumoContextTable, kumoGuard, kumoLabJobs, kumoPoseRows, strictPairs, type KumoPhoto, type PoseValidation, setRadioVocab } from '../../engine';
 import { VOCAB_RADIO } from '../../engine/learning/vocabRadio.generated';
-import { KUMO_SET, readModel } from '../storage/models';
+import { KUMO_SET, kumoFile, readModel } from '../storage/models';
 import { capSharedWasmMemory } from './eye';
 import { kumoEngine, loadKumo, type KumoModel } from './kumoModel';
 
@@ -34,6 +34,10 @@ export interface KumoLabItem {
   fallback: boolean;
   contextRows: number;
   ms: number;
+  /** Erreurs évitables (point 86) : Kumo, puis la formule, sur `avoidTotal` paires où la supprimée est ratée. */
+  kumoAvoid?: number;
+  formulaAvoid?: number;
+  avoidTotal?: number;
 }
 
 export type KumoLabMessage =
@@ -64,24 +68,35 @@ scope.onmessage = async (event: MessageEvent<KumoLabRequest>) => {
       if (context.labels.length >= config.kumo.minContextRows) {
         if (!model) {
           const ort = await kumoEngine();
-          model = await loadKumo(ort, async (stage) => {
-            const bytes = await readModel(base, `kumo/kumo_${stage}.onnx`, KUMO_SET.cache);
-            if (!bytes) throw new Error(`fichier kumo_${stage}.onnx pas encore téléchargé`);
-            return bytes;
-          });
+          model = await loadKumo(
+            ort,
+            async (stage) => {
+              const bytes = await readModel(base, kumoFile(stage), KUMO_SET.cache);
+              if (!bytes) throw new Error(`fichier ${kumoFile(stage)} pas encore téléchargé`);
+              return bytes;
+            },
+            undefined,
+            KUMO_COLUMNS,
+          );
         }
         const rows = job.test.map((p) => kumoPoseRows(p.keys.map((k) => byKey.get(k)!), basis));
         const query = new Float32Array(rows.reduce((n, r) => n + r.length, 0));
         rows.reduce((o, r) => (query.set(r, o), o + r.length), 0);
         const prob = await model.predict(context.rows, context.labels, query);
         const keys = job.test.flatMap((p) => p.keys);
-        score = new Map(keys.map((k, n) => [k, prob[n]!]));
+        // Garde-fou (point 86), comme Kumo en coulisse.
+        score = kumoGuard(
+          job.test.map((p) => p.keys.map((k) => byKey.get(k)!)),
+          new Map(keys.map((k, n) => [k, prob[n]!])),
+        );
         fallback = false;
       }
       const s = strictPairs(job.test, score);
+      const av = avoidablePairs(job.test, score, byKey);
+      const fav = avoidablePairs(job.test, formula, byKey);
       scope.postMessage({
         type: 'item',
-        item: { fingerprint: job.fingerprint, sessionId: job.sessionId, mode: job.mode, right: s.right, total: s.total, fallback, contextRows: context.labels.length, ms: performance.now() - t },
+        item: { fingerprint: job.fingerprint, sessionId: job.sessionId, mode: job.mode, right: s.right, total: s.total, fallback, contextRows: context.labels.length, ms: performance.now() - t, kumoAvoid: av.errors, formulaAvoid: fav.errors, avoidTotal: av.total },
       } satisfies KumoLabMessage);
     }
     scope.postMessage({ type: 'done' } satisfies KumoLabMessage);

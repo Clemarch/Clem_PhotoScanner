@@ -18,13 +18,15 @@ hsemotion_b0_va.onnx
 Essai des nouveaux moteurs (jalon 9, étape 0, depuis le 29/11), dossier essai/ : téléchargés seulement quand
 l'utilisateur lance l'essai dans Réglages, effaçables d'un geste. Fabriqués de mon côté (tools/jalon9/).
 
-kumo/kumo_*.onnx (11 fichiers ; depuis le 29/11 au soir, aussi pour Kumo en coulisse, téléchargés après le nouvel œil)
+kumo/kumo_head.onnx et kumo2/kumo2_*.onnx (11 fichiers ; aussi pour Kumo en coulisse, téléchargés après le nouvel œil)
   Kumo Tabular, taille « small » (NVIDIA, paquet structured-data-models 0.3.0), licence OpenMDW-1.1
   (usage, modification et redistribution permis, y compris commerciaux, en conservant cette mention de licence).
-  Cœur du modèle découpé en étapes, poids compressés en 8 bits.
+  Cœur du modèle découpé en étapes ; depuis le 01/12 (point 86), nombre de colonnes libre et petites étapes en pleine
+  précision, dernière étape (kumo_head) compressée en 8 bits.
 
-cradio/cradio_b256.onnx.part0 et .part1 (un seul modèle, coupé en deux ; depuis le 29/11 au soir, aussi pour C-RADIO en coulisse)
-  C-RADIOv3-B (NVIDIA), avec son traducteur vers l'espace de SigLIP 2, image de 256 × 256, poids compressés en 8 bits.
+cradio2/cradio2_336.onnx.part0 à .part2 (un seul modèle, coupé en trois ; depuis le 01/12, remplace cradio_b256)
+  C-RADIOv3-B (NVIDIA), avec son traducteur vers l'espace de SigLIP 2, image de 336 × 336, trois sorties (façon
+  SigLIP 2, résumé DINOv2, zones de l'image) ; poids compressés en 8 bits sauf les couches « fc2 » (pleine précision).
   Licence : NVIDIA Open Model License Agreement (usage commercial permis ; redistribution avec le texte de la licence).
   Notice : « Licensed by NVIDIA Corporation under the NVIDIA Open Model License ».
   Texte : https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/

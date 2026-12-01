@@ -1634,6 +1634,69 @@ cas de désaccord, et rien ne disait que les photos cochées sont la proposition
 Rien ne change dans les décisions : l'app (la formule) reste aux commandes ; Kumo + C-RADIO à 68 % contre 66 % des
 paires dans le Labo (814 paires, +2,5 points, sous le seuil de +3 fixé pour proposer une bascule).
 
+### 86. Kumo et C-RADIO nourris par tout ce que sait la formule ; audit de l'infrastructure (01/12)
+
+Demande de l'utilisateur (01/12) : « Kumo fait de très bons scores en faisant pourtant des erreurs simples, facilement
+évitables » ; « fournis à C-RADIO et à Kumo un maximum de ce que la formule a appris » ; « les problèmes sont propres à
+notre infrastructure ». Étapes 1 à 3 du plan proposé, enchaînées.
+
+**Audit (hors de l'iPhone, sur la sauvegarde du 01/12 : 1641 choix, 818 paires, chaque séance jugée avec les autres ;
+défauts relus dans les 28 rapports de l'utilisateur).** Banc d'essai qui retrouve le Labo (Kumo 66 %, formule 65 %).
+
+| Essai | Kumo | Erreurs évitables* |
+|---|---|---|
+| Kumo actuel (fichiers 8 bits) | 66,7 % (66,0 % sans compression) | 11 sur 34 |
+| + fiche des défauts | 66,0 % | 13 |
+| + décision de la formule | 66,4 % | 8 |
+| + garde-fou des photos ratées | 67,0 % | 0 |
+| + défauts + décision + garde-fou | 68,3 % | 0 |
+| + C-RADIO formé par la formule | **69,6 %** | 0 |
+| C-RADIO : 32 ou 64 directions au lieu de 16, ressemblances, goût appris sur l'empreinte | 65,5 à 66,1 % | — |
+
+\* paires où la photo supprimée est ratée selon la formule et l'autre non ; une erreur = Kumo préfère la ratée.
+
+Ce que l'audit a trouvé dans l'infrastructure :
+- **Kumo ne voyait pas les défauts** : la note qu'il reçoit est calculée avant que la formule écarte une photo ratée
+  (n° 15 du 08/11 : 0,96, meilleure note de sa pose, visage coupé).
+- **Kumo compressé en 8 bits partout s'écartait du vrai Kumo** (avis à 0,93 de corrélation, jusqu'à 0,28 d'écart sur
+  une chance d'être gardée) : autant de bruit que les gains mesurés. Petites étapes en pleine précision : 0,999.
+- **C-RADIO était bridé** : image écrasée en carré de 256, seule sa sortie « façon SigLIP 2 » gardée (donc à peu près
+  ce que voit déjà l'œil actuel : d'où « pas mieux que l'œil actuel », point 82), et compression 8 bits qui l'écartait de
+  l'original (ressemblance 0,87 à 0,98, 0,75 à 0,97 pour ses zones). Tirer davantage de cette sortie n'apporte rien
+  (tableau) : il faut d'autres informations.
+
+Ce qui change :
+1. **Fiche des défauts** (`src/engine/learning/defects.ts`, `ChoiceRecord.dfx`) : 54 valeurs par photo, la décision de
+   la formule (gardée, presque, doublon, différente), photo ratée ou écartée, ses 28 raisons, le pire visage (yeux,
+   regard, parole, sourire, expression), visages vus/attendus, masquage, objet devant, lumière du visage, membres et
+   bords coupés, bougé, netteté, gestes **voulus** (V, pouce, « je t'aime ») et **gênants** (main ouverte, poing, doigt
+   pointé, pouce en bas), main devant un visage. Enregistrée avec chaque choix, rattrapée pour les anciens choix à partir
+   des séances gardées (`src/ui/defectsBackfill.ts`, la formule refaite séance par séance, sans image).
+2. **Kumo, 2e tableau** (`kumoTable.ts`, 301 colonnes) : les 159 d'origine à la même place, la fiche des défauts (telle
+   quelle et en écart à la pose), puis ce que donne C-RADIO. **Garde-fou** (`kumoGuard`) : dans une pose où une photo au
+   moins est correcte, une photo ratée selon la formule passe derrière les autres et n'est pas gardée par Kumo (la règle
+   de l'app : au moins une photo par pose, sauf si toutes sont ratées).
+3. **Kumo à largeur libre** : le regroupement des colonnes que fait Kumo est fait par l'app (`groupCells`), les fichiers
+   ONNX acceptent toute largeur (plus d'export à refaire quand une mesure s'ajoute), petites étapes en pleine précision
+   (9 Mo), dernière étape inchangée, reprise sans être retéléchargée (`ensureModels` reprend un fichier identique d'une
+   ancienne version). Environ 1,5 fois le temps de calcul d'avant (≈ 45 s par séance sur l'iPhone, en coulisse).
+4. **C-RADIO 2** (`cradio2/`, 230 Mo en trois morceaux) : photo posée sans déformation dans un carré de 336, et trois
+   lectures du même passage : la sortie façon SigLIP 2 (`rclip`, comme avant), son résumé « DINOv2 » (`rdino` : formes,
+   posture, détails fins) et, pour chaque visage principal, la moyenne des zones de l'image qu'il couvre (`rface`).
+   Couches « fc2 » gardées en pleine précision (ressemblance ≥ 0,99). Environ 2 fois plus lent (≈ 5 s par photo) : il
+   repasse en coulisse sur toutes les photos des choix (séances gardées), puis sur chaque nouvelle séance.
+5. **C-RADIO formé par la formule** (étape 3, `radioSkills.ts`) : sur toutes les photos dont la formule a fait la fiche,
+   C-RADIO apprend à reconnaître 16 défauts (ratée, yeux, regard, parole, sourire, masquage, bougé, netteté, gestes…) à
+   partir de ses trois lectures. Aucun choix de l'utilisateur n'y entre. Ses lectures, et 8 grandes directions de
+   « DINOv2 » et du visage, vont à Kumo (64 colonnes).
+6. **Mesure** : Labo, « Erreurs évitables : X sur N » sous Kumo ; candidat « C-RADIO 2 seul » (même apprentissage que
+   « C-RADIO seul », avec « DINOv2 » et le visage) ; Kumo recalculé une fois à mi-chemin puis à la fin des rattrapages.
+   L'avis de Kumo est gardé avec chaque choix (`ChoiceRecord.kumo`) et écrit photo par photo dans le rapport.
+7. Essai des nouveaux moteurs : refait sur les nouveaux fichiers (corrigé régénéré). Anciens fichiers retirés.
+
+Rien ne change dans les décisions : la formule reste aux commandes. Kumo n'est proposé pour la bascule qu'à +3 points sur
+300 paires, et seulement avec l'accord de l'utilisateur.
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.
