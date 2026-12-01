@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type TouchEvent } from 'react';
 import { config, kumoKeeps, photoKey, type MediaItem, type PoseTask, WHY_LABELS, WHY_REASONS } from '../../engine';
 import { isLandscape, plural } from '../format';
+import { decisionText } from '../reasons';
 import { IconCoche, IconCroix, IconEtoile, IconFermer, IconFleche } from '../icons';
 
 export interface EclairResult {
@@ -39,6 +40,30 @@ interface Props {
   kumoPending?: boolean;
 }
 
+/** Explication « Qui décide ? » déjà lue (point 85) : elle ne s'ouvre d'elle-même qu'une fois. */
+const HELP_KEY = 'photo-triage.eclair-aide.v1';
+function helpSeen(): boolean {
+  try {
+    return localStorage.getItem(HELP_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function markHelpSeen(): void {
+  try {
+    localStorage.setItem(HELP_KEY, '1');
+  } catch {
+    /* navigation privée : l'explication reviendra, sans gêne */
+  }
+}
+
+/** Avis d'un juge sur une photo, montré sur la photo en grand (point 85). */
+export interface JudgeView {
+  keep: boolean;
+  /** L'app : la raison de sa décision. Kumo : ses chances d'être gardée. */
+  detail: string;
+}
+
 /** Ce que Kumo garderait dans la pose (identifiants de photos), ou null s'il n'a pas d'avis sur toute la pose. */
 function kumoChoice(task: PoseTask, kumo: ReadonlyMap<string, number> | null | undefined): Set<string> | null {
   if (!kumo || task.parts || task.items.length < 2) return null;
@@ -71,6 +96,8 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
   const [results, setResults] = useState<Map<string, EclairResult>>(new Map());
   // Photo seule à relier à une pose : choix de la pose ouvert.
   const [linking, setLinking] = useState<MediaItem | null>(null);
+  // « Qui décide ? » (point 85) : ouvert d'office la première fois, puis par le « ? » de l'en-tête.
+  const [help, setHelp] = useState(() => !helpSeen());
   const shownAt = useRef(Date.now());
   const startedAt = useRef(Date.now());
   const task = tasks[index];
@@ -164,13 +191,13 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
             <div className="eclair-duel" aria-label="Photo par photo">
               <div>
                 <strong>{Math.round((summary.duel.app / summary.duel.photos) * 100)} %</strong>
-                <span>l’app</span>
+                <span>l’app (sa formule)</span>
               </div>
               <div className="kumo">
                 <strong>{Math.round((summary.duel.kumo / summary.duel.photos) * 100)} %</strong>
-                <span>Kumo</span>
+                <span>Kumo (en essai)</span>
               </div>
-              <p>photos jugées comme vous ({summary.duel.photos})</p>
+              <p>des photos jugées comme vous, sur {summary.duel.photos}</p>
             </div>
           )}
           <button className="bouton danger grand" onClick={onFinish}>
@@ -193,10 +220,24 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
   const zoomItem = zoom ? task.items.find((it) => it.id === zoom) ?? null : null;
   const corrected = task.items.some((it) => kept.has(it.id) !== task.proposed.has(it.id));
   const several = task.items.length > 1 && !singles;
-  // Kumo n'est montré que là où il n'est pas d'accord avec l'app : sinon il ne dit rien de plus.
+  // Qui dit quoi, photo par photo (point 85) : l'app (sa formule, dont la proposition est cochée au départ) et Kumo (le
+  // juge en essai, qui ne coche rien). Toujours affichés tous les deux, pour voir d'un coup d'œil où ils divergent.
   const kumoKeep = kumoChoice(task, kumo);
-  const kumoSays = (id: string): 'garderait' | 'supprimerait' | null =>
-    kumoKeep && kumoKeep.has(id) !== task.appProposed.has(id) ? (kumoKeep.has(id) ? 'garderait' : 'supprimerait') : null;
+  const appKeeps = (id: string) => task.appProposed.has(id);
+  const differ = (id: string) => Boolean(kumoKeep) && kumoKeep!.has(id) !== appKeeps(id);
+  const appView = (it: MediaItem): JudgeView => {
+    const pack = packOf(it.id);
+    const d = pack.decisions.get(it.id);
+    return {
+      keep: appKeeps(it.id),
+      detail: d ? decisionText(d, numberOf, (id) => packOf(id).scores.get(id)?.score, it.id) : '',
+    };
+  };
+  const kumoView = (it: MediaItem): JudgeView | null => {
+    if (!kumoKeep) return null;
+    const p = kumo?.get(photoKey(it));
+    return { keep: kumoKeep.has(it.id), detail: p === undefined ? '' : `chances d’être gardée : ${Math.round(p * 100)} %` };
+  };
 
   // « Pourquoi ? », « se valent », « aucune n'est vraiment bonne » : sous la pose et sur la photo en grand (utilisateur,
   // 28/11 : « je ne retourne jamais à la vue de la pose globale, je ne peux pas commenter »).
@@ -229,12 +270,17 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
           </strong>
           <span>
             {singles ? `Photos seules · ${plural(task.items.length, 'photo')}` : `Paquet ${task.packNumber} · ${plural(task.items.length, 'photo')}`}
-            {!kumo && kumoPending && !singles && ' · avis de Kumo en route'}
+            {!kumo && kumoPending && !singles && ' · Kumo calcule…'}
           </span>
         </span>
-        <button className="lien" onClick={() => setIndex((i) => i + 1)}>
-          Passer
-        </button>
+        <span className="eclair-droite">
+          <button className="rond eclair-aide-bouton" onClick={() => setHelp(true)} aria-label="Qui décide ?">
+            ?
+          </button>
+          <button className="lien" onClick={() => setIndex((i) => i + 1)}>
+            Passer
+          </button>
+        </span>
       </header>
       <div className="eclair-progres" aria-hidden="true">
         <div style={{ width: `${(index / tasks.length) * 100}%` }} />
@@ -254,17 +300,20 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
             >
               {src && <img src={src} alt="" decoding="async" draggable={false} />}
               <span className="numero">{numberOf(it.id)}</span>
-              {it.id === best.id && task.items.length > 1 && !singles && (
-                <span className="etoile">
-                  <IconEtoile size={11} />
+              <span className="eclair-juges" aria-hidden="true">
+                <span className={`juge ${appKeeps(it.id) ? 'garde' : 'jete'}${differ(it.id) ? ' differe' : ''}`}>
+                  App{' '}
+                  {appKeeps(it.id) && it.id === best.id && several ? <IconEtoile size={10} /> : <i>{appKeeps(it.id) ? '✓' : '✕'}</i>}
                 </span>
-              )}
+                {kumoKeep && (
+                  <span className={`juge kumo ${kumoKeep.has(it.id) ? 'garde' : 'jete'}${differ(it.id) ? ' differe' : ''}`}>
+                    Kumo <i>{kumoKeep.has(it.id) ? '✓' : '✕'}</i>
+                  </span>
+                )}
+              </span>
               {task.review.has(it.id) && (
-                <span className="eclair-presque">
-                  {packOf(it.id).decisions.get(it.id)?.code === 'presque' ? 'presque aussi bonne' : 'prise par erreur ?'}
-                </span>
+                <span className="eclair-presque">{packOf(it.id).decisions.get(it.id)?.code === 'presque' ? 'à trancher' : 'par erreur ?'}</span>
               )}
-              {kumoSays(it.id) && <span className={`eclair-kumo${task.review.has(it.id) ? ' sous' : ''}`}>Kumo {kumoSays(it.id)}</span>}
               <span className={`eclair-etat ${keep ? 'garde' : 'jete'}`}>{keep ? <IconCoche size={15} /> : <IconCroix size={13} />}</span>
               <span
                 className="eclair-loupe"
@@ -324,7 +373,18 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
           removeCount={removeCount}
           avis={avis}
           onLinkRequest={singles ? (item) => setLinking(item) : undefined}
-          kumoSays={kumoSays}
+          appView={appView}
+          kumoView={kumoView}
+        />
+      )}
+
+      {help && (
+        <QuiDecide
+          kumo={Boolean(kumo) || Boolean(kumoPending)}
+          onClose={() => {
+            markHelpSeen();
+            setHelp(false);
+          }}
         />
       )}
 
@@ -361,7 +421,8 @@ function Loupe({
   removeCount,
   avis,
   onLinkRequest,
-  kumoSays,
+  appView,
+  kumoView,
 }: {
   items: PoseTask['items'];
   start: string;
@@ -378,8 +439,10 @@ function Loupe({
   avis: ReactNode;
   /** Écran « Photos seules » : relier la photo affichée à une pose. */
   onLinkRequest?: (item: MediaItem) => void;
-  /** Avis de Kumo quand il n'est pas d'accord avec l'app (point 84). */
-  kumoSays: (id: string) => 'garderait' | 'supprimerait' | null;
+  /** Ce que l'app propose pour cette photo, et pourquoi (point 85). */
+  appView: (item: MediaItem) => JudgeView;
+  /** Avis de Kumo, s'il en a un (point 85). */
+  kumoView: (item: MediaItem) => JudgeView | null;
 }) {
   const [at, setAt] = useState(() => Math.max(0, items.findIndex((it) => it.id === start)));
   const [big, setBig] = useState(false);
@@ -460,7 +523,7 @@ function Loupe({
       <div className={`loupe-image${big ? ' grande' : ''}`} ref={area} onClick={tap} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {url(item.id) && <img src={url(item.id)} alt="" draggable={false} />}
       </div>
-      {kumoSays(item.id) && <p className="loupe-kumo">Kumo {kumoSays(item.id)} cette photo</p>}
+      <Juges app={appView(item)} kumo={kumoView(item)} />
       {items.length > 1 && (
         <div className="loupe-points" aria-hidden="true">
           {items.map((it, i) => (
@@ -500,6 +563,71 @@ function Loupe({
             {keepCount} gardée{keepCount > 1 ? 's' : ''}
             {removeCount > 0 ? ` · ${removeCount} à supprimer` : ''}
           </small>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Sous la photo en grand : ce que proposent l'app et Kumo, chacun sur sa ligne (point 85). Vous : le gros bouton. */
+function Juges({ app, kumo }: { app: JudgeView; kumo: JudgeView | null }) {
+  const differ = kumo !== null && kumo.keep !== app.keep;
+  return (
+    <div className="loupe-juges">
+      <p>
+        <b>L’app</b> <span className={app.keep ? 'vert' : 'rouge'}>{app.keep ? 'garde' : 'supprime'}</span>
+        {app.detail && <small> · {app.detail}</small>}
+      </p>
+      {kumo && (
+        <p className={differ ? 'differe' : ''}>
+          <b className="kumo">Kumo</b> <span className={kumo.keep ? 'vert' : 'rouge'}>{kumo.keep ? 'garderait' : 'supprimerait'}</span>
+          {differ && <span className="desaccord"> · pas d’accord avec l’app</span>}
+          {kumo.detail && <small> · {kumo.detail}</small>}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** « Qui décide ? » (point 85) : trois lignes, ouvertes d'office au premier tri éclair, puis par le « ? ». */
+function QuiDecide({ kumo, onClose }: { kumo: boolean; onClose: () => void }) {
+  return (
+    <div className="eclair-aide" role="dialog" aria-label="Qui décide ?" onClick={onClose}>
+      <div className="eclair-aide-carte" onClick={(e) => e.stopPropagation()}>
+        <h3>Qui décide ?</h3>
+        <ol>
+          <li>
+            <span className="juge garde">
+              App <i>✓</i>
+            </span>
+            <span>
+              <strong>L’app</strong> propose : les photos qu’elle garde sont déjà cochées en vert. C’est sa formule (ses notes) qui
+              décide.
+            </span>
+          </li>
+          {kumo && (
+            <li>
+              <span className="juge kumo jete differe">
+                Kumo <i>✕</i>
+              </span>
+              <span>
+                <strong>Kumo</strong>, le juge en essai, donne seulement son avis. Il ne coche rien. Encadré en jaune : il n’est pas
+                d’accord avec l’app.
+              </span>
+            </li>
+          )}
+          <li>
+            <span className="eclair-etat garde mini">
+              <IconCoche size={12} />
+            </span>
+            <span>
+              <strong>Vous</strong> avez le dernier mot : touchez une photo pour la garder ou la supprimer, puis « Valider ». ⤢ montre
+              la photo en grand, avec la raison de l’app.
+            </span>
+          </li>
+        </ol>
+        <button className="bouton principal grand" onClick={onClose}>
+          Compris
         </button>
       </div>
     </div>
