@@ -1697,6 +1697,42 @@ Ce qui change :
 Rien ne change dans les décisions : la formule reste aux commandes. Kumo n'est proposé pour la bascule qu'à +3 points sur
 300 paires, et seulement avec l'accord de l'utilisateur.
 
+### 87. Retour arrière, « Relier » partout, empreinte recopiée, Labo qui plantait ; Kumo audité (05/12)
+
+Retours de l'utilisateur après la séance du 02-03/12 (126 photos), et sa question : « les juges ne peuvent pas être
+corrélés comme ça ? ».
+
+1. **Tri éclair, retour arrière.** Rouvert, il ne recevait que les poses restant à trancher : « ‹ » n'avait rien avant.
+   Il reçoit maintenant toutes les poses de la séance et démarre sur la première à trancher ; « Valider » et « Passer »
+   sautent celles déjà validées, « ‹ » y revient (`TriEclair` : `start`, `isPending`).
+2. **« Relier à une pose »** n'existait que sur l'écran « Photos seules ». Il est sur la photo en grand de toute pose ;
+   la file est refaite après le lien et s'ouvre sur la pose complétée (la pose d'où part la photo est mise à jour aussi).
+3. **Plage et rayon de supermarché dans la même pose** (n° 121 et 125, 1 h 26 d'écart) : leurs empreintes fines étaient
+   identiques au bit près (ressemblance 1,000) alors que leurs couleurs différaient nettement (0,23). Le modèle avait
+   rendu le résultat d'une autre photo. Ces empreintes ne sont plus crues (`staleEmbeddings`,
+   `config.poses.staleSignature` = 0,08 ; la photo est regroupée par le temps et les couleurs) et, pendant l'analyse, un
+   résultat identique à celui de la photo précédente est écarté (photo refaite en cas de reprise). La même erreur avait
+   aussi coupé n° 119-120 de n° 121 (même plage, 7 s).
+4. **Labo qui ramenait à l'accueil** : iOS fermait l'app faute de mémoire. Depuis le point 86, le tableau de Kumo a deux
+   fois plus de colonnes (301) et le calcul gardait deux copies complètes (~400 Mo de trop). Il travaille maintenant sur
+   place et range les colonnes 16 par 16 (résultats identiques au millionième près, vérifié). Le Labo compte l'avancement
+   sur toutes les séances (celles déjà faites ne repartent plus de zéro à l'écran) ; une séance pendant laquelle l'app
+   s'est fermée est refaite avec deux fois moins d'exemples.
+5. **Audit de Kumo hors app** (`tools/audit/kumo.audit.ts`, mêmes fichiers ONNX, même calcul que le Labo, sauvegarde du
+   05/12 : 1766 choix, 974 paires, 16 séances) :
+   - formule 66,7 % ; Kumo 68,5 % (+1,8 pt) ; même meilleure photo que la formule dans 86 % des poses ;
+   - Kumo sans le verdict de la formule (sa note, son rang, sa décision) : 65,8 % (-0,9 pt), même meilleure photo 63 %.
+   Ce n'est pas une erreur de calcul : Kumo lit la note et la décision de la formule, et c'est sa colonne la plus utile ;
+   sans elle, il est plus indépendant mais moins juste. Il ne sait pas encore, seul, faire mieux que la formule.
+   Sur les 5 dernières séances, Kumo fait moins bien que la formule (236 contre 242 paires sur 344) : aucune progression.
+   Interrupteur `config.kumo.formulaVerdict` (vrai : meilleur réglage mesuré).
+6. **Bascule vers Kumo : non.** +1,8 pt au total et en recul sur les dernières séances, loin des +3 pt demandés. Et Kumo
+   n'apprend pas des décisions de la formule mais des validations de l'utilisateur dans le tri éclair : le laisser décider
+   ne lui apprendrait rien de plus. Seul effet possible : la proposition cochée d'avance influence l'utilisateur ;
+   à mesurer avant d'y toucher.
+7. **Qualité des décisions** : rien ne montre une baisse. Dernière séance : 77 % des photos et 46 % des poses comme
+   l'utilisateur, les meilleurs chiffres depuis le début (65 % et 34 % en tout).
+
 ## Points ouverts pour les jalons suivants (rien n'est codé)
 
 Ces remarques sur le plan seront tranchées avec l'utilisateur le moment venu.

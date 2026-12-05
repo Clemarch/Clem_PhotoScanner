@@ -307,6 +307,12 @@ export const config = {
     missedFaceSimilar: 0.8,
     /** Rafale avec changement d'objectif (`grouping.byContent.zoomRatio`) : même pose dès cette ressemblance. */
     zoomMinSimilar: 0.35,
+    /**
+     * Empreinte fine identique au bit près pour deux photos dont les couleurs diffèrent au moins de ça (empreinte de
+     * 8 x 8 pixels) : résultat d'une autre photo rendu par le modèle, empreinte écartée (point 87 ; plage et supermarché
+     * du 03/12 : 0,23 ; une même photo choisie deux fois : 0).
+     */
+    staleSignature: 0.08,
     /** Sans empreinte fine : empreinte de 8 x 8 pixels (0 = identiques, 1 = opposées). */
     fromPrevious: 0.1,
     fromFirst: 0.14,
@@ -488,6 +494,11 @@ export const config = {
      * retrouve 58 % de vos photos gardées (SigLIP 2 : 56 %), 59 % de ses gardées sont les vôtres (58 %).
      */
     eye: 'radio' as 'radio' | 'siglip',
+    /**
+     * Kumo lit-il le verdict de la formule (sa note, son rang, sa décision) ? Point 87 : avec, il la recopiait presque
+     * toujours (même meilleure photo que la formule dans la grande majorité des poses). À régler selon l'audit.
+     */
+    formulaVerdict: true,
     /** Kumo garde une photo si sa chance d'être gardée dépasse ce seuil (au moins une par pose). */
     keepThreshold: 0.5,
   },

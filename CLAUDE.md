@@ -158,3 +158,5 @@ gardées), Kumo à 301 colonnes et largeur libre (`kumo2/`, regroupement des col
 ratées (`kumoGuard`), C-RADIO 2 (`cradio2/`, carré 336 sans déformation, `rclip` + `rdino` + `rface`), C-RADIO formé par
 la formule (`learning/radioSkills.ts`), « erreurs évitables » et « C-RADIO 2 seul » dans le Labo, avis de Kumo gardé
 avec chaque choix (`ChoiceRecord.kumo`).
+Point 87 : tri éclair avec toutes les poses (retour arrière), « Relier » sur toute photo, empreintes recopiées écartées
+(`staleEmbeddings`), Kumo moins gourmand en mémoire, audit hors app `tools/audit/` (Kumo +1,8 pt, pas de bascule).

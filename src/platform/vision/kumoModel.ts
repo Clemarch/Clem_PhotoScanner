@@ -71,24 +71,27 @@ export async function loadKumo(ort: Ort, read: (stage: string) => Promise<Uint8A
       }
       for (let l = 0; l < LAYERS; l++) {
         onStep?.(`Kumo : réflexion ${l + 1}/${LAYERS}`);
-        // Cases du contexte rangées par colonne [C, Rt, D] : résumé de chaque colonne (« points d'induction »).
-        const ctxT = new Float32Array(C * Rt * D);
-        for (let r = 0; r < Rt; r++)
-          for (let c = 0; c < C; c++) ctxT.set(st.subarray((r * T + K + c) * D, (r * T + K + c + 1) * D), (c * Rt + r) * D);
+        // Cases du contexte rangées par colonne [cc, Rt, D], 16 colonnes à la fois : résumé de chaque colonne (« points
+        // d'induction »). Point 87 : rangées morceau par morceau (avant : tout le tableau recopié d'un coup, ~190 Mo).
         const induce = S[`induce${l}`]!;
         const H = new Float32Array(C * 128 * D);
+        const ctxT = new Float32Array(Math.min(CC, C) * Rt * D);
         for (let c = 0, off = 0; c < C; c += CC) {
           const cc = Math.min(CC, C - c);
-          const h = out0(induce, await induce.run({ ctxt: F(ctxT.subarray(c * Rt * D, (c + cc) * Rt * D), [cc, Rt, D]) }));
+          for (let k = 0; k < cc; k++)
+            for (let r = 0; r < Rt; r++) ctxT.set(st.subarray((r * T + K + c + k) * D, (r * T + K + c + k + 1) * D), (k * Rt + r) * D);
+          const h = out0(induce, await induce.run({ ctxt: F(ctxT.subarray(0, cc * Rt * D), [cc, Rt, D]) }));
           H.set(h, off);
           off += h.length;
         }
         const layer = S[`layerh${l}`]!;
         const width = l === LAYERS - 1 ? K * D : T * D;
-        const next = new Float32Array(R * width);
+        // Chaque paquet de lignes ne dépend que de ses lignes et des résumés : écrit à la place des lignes lues (point 87,
+        // avant : un 2e tableau de la même taille, ~200 Mo de plus).
+        const next = width === T * D ? st : new Float32Array(R * width);
         for (let i = 0; i < R; i += CH) {
           const r = Math.min(CH, R - i);
-          next.set(out0(layer, await layer.run({ st: F(st.subarray(i * T * D, (i + r) * T * D), [r, T, D]), h: F(H, [C, 128, D]) })), i * width);
+          next.set(out0(layer, await layer.run({ st: F(st.slice(i * T * D, (i + r) * T * D), [r, T, D]), h: F(H, [C, 128, D]) })), i * width);
         }
         st = next;
       }
