@@ -38,6 +38,13 @@ interface Props {
    */
   kumo?: ReadonlyMap<string, number> | null;
   kumoPending?: boolean;
+  /**
+   * Pose montrée en premier (point 87) : la file contient toutes les poses de la séance, celles déjà validées comprises,
+   * pour pouvoir revenir en arrière ; on démarre sur la première qui reste à trancher.
+   */
+  start?: number;
+  /** Pose encore à trancher : « Valider » et « Passer » sautent celles déjà validées. Toutes, si absent. */
+  isPending?: (task: PoseTask) => boolean;
 }
 
 /** Explication « Qui décide ? » déjà lue (point 85) : elle ne s'ouvre d'elle-même qu'une fois. */
@@ -84,9 +91,9 @@ export interface LinkTarget {
   seconds: number | null;
 }
 
-export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, linkTargets, onLink, onClose, onFinish, kumo, kumoPending }: Props) {
-  const [index, setIndex] = useState(0);
-  const [kept, setKept] = useState<Set<string>>(() => new Set(tasks[0]?.proposed ?? []));
+export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, linkTargets, onLink, onClose, onFinish, kumo, kumoPending, start = 0, isPending }: Props) {
+  const [index, setIndex] = useState(() => Math.min(Math.max(0, start), tasks.length));
+  const [kept, setKept] = useState<Set<string>>(() => new Set(tasks[Math.min(Math.max(0, start), tasks.length)]?.proposed ?? []));
   const [zoom, setZoom] = useState<string | null>(null);
   const [tie, setTie] = useState(false);
   const [why, setWhy] = useState<string[]>([]);
@@ -134,10 +141,17 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
     // Raisons gardées seulement si la proposition a été corrigée (sinon elles n'expliquent rien).
     const corrected = task.items.some((it) => kept.has(it.id) !== task.proposed.has(it.id));
     const result = { task, kept: new Set(kept), ms: Date.now() - shownAt.current, tie, why: corrected && !tie ? why : [], note: corrected && !tie ? note.trim() : '', weak };
-    setResults((map) => new Map(map).set(task.key, result));
+    const done = new Map(results).set(task.key, result);
+    setResults(done);
     onValidate(result);
-    setIndex((i) => i + 1);
+    setIndex(nextIndex(index, done));
   };
+
+  // Pose suivante encore à trancher (point 87) : celles déjà validées, ici ou avant, sont sautées (« ‹ » y revient).
+  function nextIndex(from: number, done: ReadonlyMap<string, EclairResult> = results): number {
+    for (let j = from + 1; j < tasks.length; j++) if (!done.has(tasks[j]!.key) && (!isPending || isPending(tasks[j]!))) return j;
+    return tasks.length;
+  }
 
   const summary = useMemo(() => {
     const list = [...results.values()];
@@ -277,7 +291,7 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
           <button className="rond eclair-aide-bouton" onClick={() => setHelp(true)} aria-label="Qui décide ?">
             ?
           </button>
-          <button className="lien" onClick={() => setIndex((i) => i + 1)}>
+          <button className="lien" onClick={() => setIndex(nextIndex(index))}>
             Passer
           </button>
         </span>
@@ -340,7 +354,7 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
             pose ».
           </p>
         ) : (
-          !(several && corrected && !tie) && <p className="note centre">Touchez une photo pour la garder ou la supprimer · ⤢ pour la voir en grand</p>
+          !(several && corrected && !tie) && <p className="note centre">Touchez une photo pour la garder ou la supprimer · ⤢ pour la voir en grand ou la relier à une autre pose</p>
         )}
         <div className="eclair-actions">
           <button className="bouton eclair-retour" disabled={index === 0} onClick={() => setIndex((i) => Math.max(0, i - 1))} aria-label="Pose précédente">
@@ -372,7 +386,7 @@ export function TriEclair({ tasks, previews, thumbnails, numberOf, onValidate, l
           keepCount={keepCount}
           removeCount={removeCount}
           avis={avis}
-          onLinkRequest={singles ? (item) => setLinking(item) : undefined}
+          onLinkRequest={(item) => setLinking(item)}
           appView={appView}
           kumoView={kumoView}
         />

@@ -22,6 +22,11 @@ export interface KumoLabRequest {
   excluded: string[];
   /** Empreintes des résultats déjà gardés. */
   known: string[];
+  /**
+   * Calculs pendant lesquels iOS a fermé l'app (point 87, empreinte → nombre de fermetures) : refaits avec deux fois
+   * moins d'exemples à chaque fermeture, pour ne pas retomber au même endroit.
+   */
+  crashed?: Record<string, number>;
 }
 
 export interface KumoLabItem {
@@ -42,6 +47,8 @@ export interface KumoLabItem {
 
 export type KumoLabMessage =
   | { type: 'progress'; done: number; total: number }
+  /** Calcul commencé (point 87) : sa marque est gardée tant qu'il n'est pas fini. */
+  | { type: 'start'; fingerprint: string }
   | { type: 'item'; item: KumoLabItem }
   | { type: 'done' }
   | { type: 'error'; error: string };
@@ -49,20 +56,25 @@ export type KumoLabMessage =
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
 scope.onmessage = async (event: MessageEvent<KumoLabRequest>) => {
-  const { base, records, validations, excluded, known } = event.data;
+  const { base, records, validations, excluded, known, crashed = {} } = event.data;
   let model: KumoModel | null = null;
   try {
     const byKey = new Map(records.map((r) => [r.key, r]));
     const done = new Set(known);
-    const jobs = kumoLabJobs(validations, byKey, new Set(excluded)).filter((j) => !done.has(j.fingerprint));
+    const all = kumoLabJobs(validations, byKey, new Set(excluded));
+    const jobs = all.filter((j) => !done.has(j.fingerprint));
+    // Avancement compté sur toutes les séances (point 87) : celles déjà calculées ne repartent pas de zéro à l'écran.
+    const already = all.length - jobs.length;
     // Repère des résumés appris sur toutes les photos regardées (sans les décisions), comme Kumo en coulisse.
     const basis = jobs.length ? kumoBasis(records) : null;
     const formula = new Map(records.map((r) => [r.key, r.baseScore]));
     for (let i = 0; i < jobs.length; i++) {
-      scope.postMessage({ type: 'progress', done: i, total: jobs.length } satisfies KumoLabMessage);
+      scope.postMessage({ type: 'progress', done: already + i, total: all.length } satisfies KumoLabMessage);
       const job = jobs[i]!;
+      scope.postMessage({ type: 'start', fingerprint: job.fingerprint } satisfies KumoLabMessage);
       const t = performance.now();
-      const context = kumoContextTable(job.context, byKey, basis);
+      const shrink = 2 ** Math.min(3, crashed[job.fingerprint] ?? 0);
+      const context = kumoContextTable(job.context, byKey, basis, Math.floor(config.kumo.maxContextRows / shrink));
       let score: ReadonlyMap<string, number> = formula;
       let fallback = true;
       if (context.labels.length >= config.kumo.minContextRows) {

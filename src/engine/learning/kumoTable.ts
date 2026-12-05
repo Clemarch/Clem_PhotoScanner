@@ -36,6 +36,22 @@ export const KUMO_COLUMNS_V1 = 2 * KUMO_ABSOLUTE + 3;
 /** Valeurs de la fiche des défauts reprises aussi en écart à la pose : décision de la formule, photo ratée, et mesures. */
 const DEFECT_RELATIVE: readonly number[] = DEFECT_NAMES.flatMap((n, i) => (/^(ratee|veto|app-|yeux-|regard-|parle-|sourire-|expression-|visages-vus|masquage|devant|lumiere|peau|bords|bouge|technique|note|geste|main)/.test(n) ? [i] : []));
 export const KUMO_COLUMNS = KUMO_COLUMNS_V1 + DEFECT_COUNT + DEFECT_RELATIVE.length + 2 * RADIO_BLOCK;
+
+/**
+ * Colonnes qui donnent à Kumo le verdict de la formule (point 87) : sa note (telle quelle et en écart à la pose), l'écart
+ * à la meilleure, le rang de la note, et sa décision (gardée, presque, doublon, différente). Avec elles, Kumo apprenait
+ * surtout à recopier la formule. Vidées quand `config.kumo.formulaVerdict` est faux ; les mesures (critères, défauts
+ * vus : yeux fermés, bougé…) restent.
+ */
+export const KUMO_VERDICT_COLUMNS: readonly number[] = [
+  0,
+  KUMO_ABSOLUTE,
+  2 * KUMO_ABSOLUTE,
+  2 * KUMO_ABSOLUTE + 1,
+  ...DEFECT_NAMES.flatMap((n, i) =>
+    n.startsWith('app-') ? [KUMO_COLUMNS_V1 + i, ...(DEFECT_RELATIVE.includes(i) ? [KUMO_COLUMNS_V1 + DEFECT_COUNT + DEFECT_RELATIVE.indexOf(i)] : [])] : [],
+  ),
+];
 const PCS = 16;
 
 /** Repère commun aux lignes de contexte et aux photos à juger : deux résumés par ACP, appris sans les décisions. */
@@ -274,6 +290,7 @@ export function kumoPoseRows(photos: readonly KumoPhoto[], basis: KumoBasis | nu
     const rc = radio[i]!;
     out.set(rc, o + R0);
     for (let j = 0; j < RADIO_BLOCK; j++) out[o + R0 + RADIO_BLOCK + j] = rc[j]! - rMean[j]!;
+    if (!config.kumo.formulaVerdict) for (const j of KUMO_VERDICT_COLUMNS) out[o + j] = NaN;
   });
   return out;
 }

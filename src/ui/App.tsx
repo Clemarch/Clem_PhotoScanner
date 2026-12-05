@@ -35,6 +35,7 @@ import {
   type PoseValidation,
   type ShadowComparison,
   shadowCompare,
+  signatureDistance,
 } from '../engine';
 import { clearValidations, loadValidations, saveValidation } from '../platform/storage/validations';
 import { loadExcludedSessions, saveExcludedSessions } from '../platform/storage/excludedSessions';
@@ -182,7 +183,9 @@ export function App() {
       saveExcludedSessions(next);
       return next;
     });
-  const [eclair, setEclair] = useState<PoseTask[] | null>(null);
+  // Tri éclair ouvert : toutes les poses de la séance (pour revenir en arrière, point 87), la première montrée, et le mode
+  // (« suite » : Valider saute les poses déjà validées). `n` : nouvelle ouverture (photo reliée : la file est refaite).
+  const [eclair, setEclair] = useState<{ tasks: PoseTask[]; start: number; mode: 'suite' | 'tout'; n: number } | null>(null);
   // Photos reliées à la main à une pose (point 76), valables pour toutes les séances.
   const [links, setLinks] = useState<PoseLink[]>(loadLinks);
   const linkMap = useMemo(() => new Map(links.map((l) => [l.from, l.to])), [links]);
@@ -612,9 +615,24 @@ export function App() {
   useEffect(() => {
     if (!session || reviewAfterOpen.current !== session.id || closed) return;
     reviewAfterOpen.current = null;
-    if (pending.length > 0) setEclair(pending);
+    if (pending.length > 0) openEclair('suite');
   }, [session, closed, pending]);
-  const openEclair = (which: 'suite' | 'tout') => setEclair(which === 'suite' ? pending : singlesLast(queue));
+  // Pose encore à trancher (point 87) : ni validée dans cette séance, ni déjà vue lors d'une séance précédente.
+  const pendingKeys = useMemo(() => new Set(queue.filter((t) => !validatedHere.has(t.key) && !t.items.every((it) => seenBefore.has(photoKey(it)))).map((t) => t.key)), [queue, validatedHere, seenBefore]);
+  const isPendingTask = (t: PoseTask) => (t.parts ? t.parts.some((p) => pendingKeys.has(p.key)) : pendingKeys.has(t.key));
+  /**
+   * Le tri éclair reçoit toujours toutes les poses (utilisateur, 05/12 : « je ne pouvais plus retourner en arrière sur
+   * les poses déjà traitées ») ; « suite » démarre sur la première à trancher, `focus` sur la pose d'une photo donnée.
+   */
+  const openEclair = (which: 'suite' | 'tout', focus?: string) => {
+    const tasks = singlesLast(queue);
+    const at = focus
+      ? tasks.findIndex((t) => t.items.some((it) => it.id === focus))
+      : which === 'suite'
+        ? tasks.findIndex(isPendingTask)
+        : 0;
+    setEclair((e) => ({ tasks, start: Math.max(0, at), mode: which, n: (e?.n ?? 0) + 1 }));
+  };
 
   /**
    * « Relier à une pose » (point 76, utilisateur, 28/11) : une photo restée seule va avec la pose choisie. Le lien est
@@ -644,14 +662,8 @@ export function App() {
     const task = queue.find((t) => t.items.some((it) => it.id === id));
     if (!task || task.items.length < 2) return;
     relinked.current = null;
-    setEclair((list) => {
-      if (!list) return list;
-      const at = list.findIndex((t) => t.items.some((it) => it.id === id));
-      if (at < 0) return list;
-      const old = list[at]!;
-      const rest = old.parts ? singlesLast(old.parts.filter((p) => !p.items.some((it) => it.id === id))) : [];
-      return [...list.slice(0, at), task, ...rest, ...list.slice(at + 1)];
-    });
+    // File refaite (la pose d'où part la photo a changé elle aussi), ouverte sur la pose complétée.
+    if (eclair) openEclair(eclair.mode, id);
   }, [queue]);
   /** Poses où relier une photo : toutes celles de la séance, les plus proches dans le temps d'abord. */
   const linkTargets = (id: string): { key: string; items: MediaItem[]; best: MediaItem; seconds: number | null }[] => {
@@ -673,7 +685,7 @@ export function App() {
   useEffect(() => {
     if (!justAnalyzed || !session) return;
     setJustAnalyzed(false);
-    if (pending.length > 0) setEclair(pending);
+    if (pending.length > 0) openEclair('suite');
   }, [justAnalyzed, session, pending]);
 
   // Rapport de l'analyse en cours, conservé sur l'iPhone et mis à jour avec les choix (4 s après le dernier, pour ne
@@ -1148,6 +1160,9 @@ export function App() {
     // Enregistrements en cours : attendus avant l'effacement final, sinon un retardataire resterait sur l'iPhone.
     const partialSaves: Promise<void>[] = [];
     let reused = 0;
+    // Empreinte de la photo analysée juste avant (point 87).
+    let lastEmbedding: number[] | null = null;
+    let lastSignature: number[] | null = null;
     // Tous les modèles ont démarré : sinon les photos analysées sans eux ne sont pas gardées pour une reprise.
     const allModels = Boolean(detector && objectDetector && segmenter && embedder && classifier && gestures);
 
@@ -1220,7 +1235,18 @@ export function App() {
                 small.close();
               }
             }
-            if (embedder) result.item.embedding = embedder.embed(frame.bitmap);
+            if (embedder) {
+              const vector = embedder.embed(frame.bitmap);
+              // Résultat identique à celui de la photo précédente (point 87) : le modèle a rendu une ancienne réponse.
+              // Empreinte écartée, photo refaite si l'analyse est reprise.
+              if (vector && lastEmbedding && vector.length === lastEmbedding.length && vector.every((x, k) => x === lastEmbedding![k]) && signatureDistance(lastSignature, result.item.signature) >= config.poses.staleSignature) {
+                result.item.embedding = null;
+                incomplete = true;
+                faceError ??= 'empreinte : résultat recopié de la photo précédente, écarté';
+              } else result.item.embedding = vector;
+              lastEmbedding = vector;
+              lastSignature = result.item.signature;
+            }
             if (classifier) result.item.labels = classifier.classify(frame.bitmap);
             // Gestes : seulement s'il y a des personnes à juger.
             if (gestures && (result.item.faces?.length ?? 0) > 0) result.item.hands = gestures.find(frame.bitmap);
@@ -1605,7 +1631,10 @@ export function App() {
       </nav>
       {eclair && !closed && (
         <TriEclair
-          tasks={eclair}
+          key={eclair.n}
+          tasks={eclair.tasks}
+          start={eclair.start}
+          isPending={eclair.mode === 'suite' ? isPendingTask : undefined}
           previews={session.previews}
           thumbnails={session.thumbnails}
           numberOf={(id) => day.dayIndex.get(id) ?? null}

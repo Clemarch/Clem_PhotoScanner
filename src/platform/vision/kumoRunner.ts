@@ -143,6 +143,33 @@ export function kumoLine(outcome: KumoOutcome | null, sessionId: string | null):
 
 
 const LAB_KEY = 'photo-triage.kumo.labo.v1';
+/** Calcul du Labo en cours (point 87) : une marque restée en place à l'ouverture suivante = iOS a fermé l'app. */
+const LAB_RUNNING_KEY = 'photo-triage.kumo.labo.en-cours';
+const LAB_CRASHED_KEY = 'photo-triage.kumo.labo.fermetures';
+
+/** Fermetures de l'app pendant un calcul du Labo, par empreinte ; la marque laissée en place est comptée une fois. */
+function labCrashes(): Record<string, number> {
+  try {
+    const counts = (JSON.parse(localStorage.getItem(LAB_CRASHED_KEY) ?? '{}') as Record<string, number>) ?? {};
+    const running = current ? null : localStorage.getItem(LAB_RUNNING_KEY);
+    if (running) {
+      counts[running] = (counts[running] ?? 0) + 1;
+      localStorage.removeItem(LAB_RUNNING_KEY);
+      localStorage.setItem(LAB_CRASHED_KEY, JSON.stringify(counts));
+    }
+    return counts;
+  } catch {
+    return {};
+  }
+}
+function markLab(fingerprint: string | null): void {
+  try {
+    if (fingerprint) localStorage.setItem(LAB_RUNNING_KEY, fingerprint);
+    else localStorage.removeItem(LAB_RUNNING_KEY);
+  } catch {
+    // sans stockage, une fermeture par iOS ne sera pas repérée
+  }
+}
 
 /** Résultats gardés du Labo, par empreinte (une séance, un mode, des exemples donnés). */
 export function readKumoLab(): Record<string, KumoLabItem> {
@@ -167,10 +194,11 @@ function saveLabItem(item: KumoLabItem): void {
 
 /** Calcule en arrière-plan les séances du Labo qui manquent ; chaque résultat est gardé dès qu'il arrive. */
 export function runKumoLab(
-  request: Omit<KumoLabRequest, 'base' | 'known'>,
+  request: Omit<KumoLabRequest, 'base' | 'known' | 'crashed'>,
   onProgress: (done: number, total: number) => void,
   onDone: (error: string | null) => void,
 ): KumoRun {
+  const crashed = labCrashes();
   current?.cancel();
   const base = new URL('./models/onnx/', document.baseURI).href;
   let worker: Worker | null = null;
@@ -178,6 +206,7 @@ export function runKumoLab(
   const finish = (error: string | null, notify = true) => {
     if (finished) return;
     finished = true;
+    markLab(null);
     worker?.terminate();
     worker = null;
     if (current === run) current = null;
@@ -194,7 +223,11 @@ export function runKumoLab(
   worker.onmessage = (event: MessageEvent<KumoLabMessage>) => {
     const m = event.data;
     if (m.type === 'progress') onProgress(m.done, m.total);
-    else if (m.type === 'item') saveLabItem(m.item);
+    else if (m.type === 'start') markLab(m.fingerprint);
+    else if (m.type === 'item') {
+      markLab(null);
+      saveLabItem(m.item);
+    }
     else if (m.type === 'done') finish(null);
     else finish(m.error);
   };
@@ -202,6 +235,6 @@ export function runKumoLab(
     event.preventDefault();
     finish(event.message || 'le fil de Kumo (Labo) s’est arrêté');
   };
-  worker.postMessage({ ...request, base, known: Object.keys(readKumoLab()) } satisfies KumoLabRequest);
+  worker.postMessage({ ...request, base, known: Object.keys(readKumoLab()), crashed } satisfies KumoLabRequest);
   return run;
 }

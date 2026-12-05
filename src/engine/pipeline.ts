@@ -3,7 +3,7 @@
 import { groupIntoPacks } from './grouping/packs';
 import { groupPoses, poseCompatible } from './grouping/poses';
 import { config } from './config';
-import { embeddingSimilarity } from './analysis/embedding';
+import { embeddingSimilarity, staleEmbeddings } from './analysis/embedding';
 import { scorePackDetailed } from './scoring/pack';
 import { selectPack } from './selection/select';
 import type { Decision, LearnedWeights, MediaItem, Pack, PhotoScore, PoseGroup, SceneType } from './types';
@@ -118,6 +118,9 @@ export function analyzeDay(
   /** Photos reliées à la main à une autre photo (clé → clé) : même pose. */
   links: ReadonlyMap<string, string> = new Map(),
 ): DayAnalysis {
+  // Empreinte recopiée d'une autre photo (point 87) : pas crue, la photo est regroupée comme sans modèle.
+  const stale = staleEmbeddings(items);
+  if (stale.size) items = items.map((it) => (stale.has(it.id) ? { ...it, embedding: null } : it));
   const day = groupIntoPacks(items, gapSeconds, byContent);
   const joinedPacks = joinPacks(day.packs, joinWithPrevious);
   // Même sujet sous le même angle d'un paquet à l'autre : relié automatiquement (point 77) ; les liens faits à la main
